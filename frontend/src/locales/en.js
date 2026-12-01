@@ -179,6 +179,9 @@ export default {
       "Are you sure you want to remove the link to this gallery?",
     delete_file: "Delete local file",
     delete_confirm: "Delete this archive file from disk?",
+    purge_record: "Clear missing record",
+    purge_confirm:
+      "Clear this missing document record? This only removes the database entry and preserves reading progress.",
     read: "Read",
     path: "Path",
     download_jobs: "Download tasks",

@@ -437,14 +437,14 @@ func TestMissingHistoricalIDUsesCanonicalAvailableDocumentForReadAndDelete(t *te
 		t.Fatalf("delete through historical id failed: %v", err)
 	}
 	var canonicalStatus, oldStatus string
-	if err = s.db.QueryRow(`SELECT status FROM documents WHERE id=?`, canonicalID).Scan(&canonicalStatus); err != nil {
-		t.Fatal(err)
+	if err = s.db.QueryRow(`SELECT status FROM documents WHERE id=?`, canonicalID).Scan(&canonicalStatus); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("canonical record still exists status=%q err=%v", canonicalStatus, err)
 	}
 	if err = s.db.QueryRow(`SELECT status FROM documents WHERE id=?`, oldID).Scan(&oldStatus); err != nil {
 		t.Fatal(err)
 	}
-	if canonicalStatus != "missing" || oldStatus != "missing" {
-		t.Fatalf("wrong records marked missing canonical=%q old=%q", canonicalStatus, oldStatus)
+	if oldStatus != "missing" {
+		t.Fatalf("historical record status=%q, want missing", oldStatus)
 	}
 	if _, err = os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("file still exists after delete: %v", err)
@@ -930,6 +930,50 @@ func TestDeleteRefusesSameStatPayloadReplacementWhenDeepHashExists(t *testing.T)
 	}
 	if _, err = os.Stat(path); err != nil {
 		t.Fatalf("replacement was removed: %v", err)
+	}
+}
+
+func TestDeleteRemovesDocumentRecordAndClearsDownloadJobLink(t *testing.T) {
+	s, root := newTestStore(t)
+	firstPath := filepath.Join(root, "first.cbz")
+	writeArchive(t, firstPath, map[string][]byte{"1.png": onePixelPNG})
+	if _, err := s.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	id := mustFirstID(t, s)
+	if err := s.Associate(context.Background(), id, 888, "deadbeef01"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := s.db.Exec(`INSERT INTO download_jobs(id,provider,gid,token,quality,status,stage,automatic,force,suppress_auto,intent_json,document_id,created_at,updated_at)VALUES('job-1','eh',888,'deadbeef01','org','complete','done',0,0,0,'{}',?,?,?)`, id, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(context.Background(), id); err != nil {
+		t.Fatalf("delete failed: %v", err)
+	}
+	if _, err := os.Stat(firstPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("deleted file still exists: %v", err)
+	}
+	if _, err := s.ListByID(context.Background(), id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted record still present: %v", err)
+	}
+	var linkedDoc sql.NullString
+	if err := s.db.QueryRow(`SELECT document_id FROM download_jobs WHERE id='job-1'`).Scan(&linkedDoc); err != nil {
+		t.Fatal(err)
+	}
+	if linkedDoc.Valid {
+		t.Fatalf("download_jobs.document_id=%q, want NULL", linkedDoc.String)
+	}
+
+	// Freed gallery association can now be linked to a replacement file.
+	secondPath := filepath.Join(root, "second.cbz")
+	writeArchive(t, secondPath, map[string][]byte{"1.png": onePixelPNG})
+	if _, err := s.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	newID := mustFirstID(t, s)
+	if err := s.Associate(context.Background(), newID, 888, "deadbeef01"); err != nil {
+		t.Fatalf("re-associate after delete failed: %v", err)
 	}
 }
 

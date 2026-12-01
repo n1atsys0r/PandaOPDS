@@ -249,9 +249,15 @@ async function confirmAndStartArchive() {
   createArchiveDialogOpen.value = false;
 }
 async function deleteDocument(doc) {
-  if (!window.confirm(t("documents.delete_confirm"))) return;
+  const isMissing = doc.status === "missing";
+  if (!window.confirm(t(isMissing ? "documents.purge_confirm" : "documents.delete_confirm"))) {
+    return;
+  }
   try {
-    await s.api(`/api/documents/${encodeURIComponent(doc.id)}`, {
+    const endpoint = isMissing
+      ? `/api/documents/${encodeURIComponent(doc.id)}/record`
+      : `/api/documents/${encodeURIComponent(doc.id)}`;
+    await s.api(endpoint, {
       method: "DELETE",
     });
     await loadDocuments();
@@ -570,16 +576,18 @@ function getDiagnosticLabel(reason) {
           </Button>
 
           <Button
-            v-if="doc.status === 'available'"
+            v-if="doc.status === 'available' || doc.status === 'invalid' || doc.status === 'missing'"
             size="icon-sm"
             variant="ghost"
             class="ml-auto size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-            :title="t('documents.delete_file')"
-            :aria-label="t('documents.delete_file')"
+            :title="doc.status === 'missing' ? t('documents.purge_record') : t('documents.delete_file')"
+            :aria-label="doc.status === 'missing' ? t('documents.purge_record') : t('documents.delete_file')"
             @click="deleteDocument(doc)"
           >
             <Trash2 class="size-3.5" />
-            <span class="sr-only">{{ t("documents.delete_file") }}</span>
+            <span class="sr-only">{{
+              doc.status === "missing" ? t("documents.purge_record") : t("documents.delete_file")
+            }}</span>
           </Button>
         </div>
       </Card>

@@ -1710,9 +1710,7 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 		}
 		return e
 	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	_, dbErr := s.db.ExecContext(ctx, `UPDATE documents SET status='missing',missing_at=?,updated_at=? WHERE id=?`, now, now, id)
-	return errors.Join(e, dbErr)
+	return s.deleteDocumentRecord(ctx, id, "")
 }
 
 // PurgeMissing removes only stale document metadata after verifying the payload
@@ -1738,6 +1736,10 @@ func (s *Store) PurgeMissing(ctx context.Context, id string) error {
 	if !errors.Is(openErr, os.ErrNotExist) {
 		return openErr
 	}
+	return s.deleteDocumentRecord(ctx, id, "missing")
+}
+
+func (s *Store) deleteDocumentRecord(ctx context.Context, id string, expectedStatus string) error {
 	tx, e := s.db.BeginTx(ctx, nil)
 	if e != nil {
 		return e
@@ -1746,7 +1748,12 @@ func (s *Store) PurgeMissing(ctx context.Context, id string) error {
 	if _, e = tx.ExecContext(ctx, `UPDATE download_jobs SET document_id=NULL WHERE document_id=?`, id); e != nil {
 		return e
 	}
-	res, e := tx.ExecContext(ctx, `DELETE FROM documents WHERE id=? AND status='missing'`, id)
+	var res sql.Result
+	if expectedStatus != "" {
+		res, e = tx.ExecContext(ctx, `DELETE FROM documents WHERE id=? AND status=?`, id, expectedStatus)
+	} else {
+		res, e = tx.ExecContext(ctx, `DELETE FROM documents WHERE id=?`, id)
+	}
 	if e != nil {
 		return e
 	}

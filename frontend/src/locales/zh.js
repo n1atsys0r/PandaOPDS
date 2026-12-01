@@ -167,6 +167,8 @@ export default {
     remove_association_confirm: "确认解除此本地文件与 E-Hentai 画廊的关联？",
     delete_file: "删除本地文件",
     delete_confirm: "确认删除此归档文件？此操作将从磁盘物理删除文件。",
+    purge_record: "清除缺失记录",
+    purge_confirm: "确认清除此缺失记录？此操作仅移除数据库索引，不影响阅读进度。",
     read: "阅读",
     path: "路径",
     download_jobs: "下载任务",
