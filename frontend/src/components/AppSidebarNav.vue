@@ -48,6 +48,28 @@ function navigate(page) {
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
+              :is-active="props.page === 'subscriptions'"
+              :tooltip="t('nav.subscriptions')"
+              @click="navigate('subscriptions')"
+            >
+              <Rss /><span class="group-data-[collapsible=icon]:hidden">{{
+                t("nav.subscriptions")
+              }}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              :is-active="props.page === 'archive'"
+              :tooltip="t('nav.archive')"
+              @click="navigate('archive')"
+            >
+              <Package2 /><span class="group-data-[collapsible=icon]:hidden">{{
+                t("nav.archive")
+              }}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
               :is-active="props.page === 'home'"
               :tooltip="t('explore.edit_home')"
               @click="navigate('home')"
@@ -66,28 +88,6 @@ function navigate(page) {
             >
               <Compass /><span class="group-data-[collapsible=icon]:hidden">{{
                 t("nav.explore")
-              }}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              :is-active="props.page === 'subscriptions'"
-              :tooltip="t('nav.subscriptions')"
-              @click="navigate('subscriptions')"
-            >
-              <Rss /><span class="group-data-[collapsible=icon]:hidden">{{
-                t("nav.subscriptions")
-              }}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              :is-active="props.page === 'archive'"
-              :tooltip="t('nav.archive')"
-              @click="navigate('archive')"
-            >
-              <Package2 /><span class="group-data-[collapsible=icon]:hidden">{{
-                t("nav.archive")
               }}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>

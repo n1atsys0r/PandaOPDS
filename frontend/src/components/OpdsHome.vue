@@ -2386,7 +2386,7 @@ onUnmounted(() => {
   <div class="space-y-6">
     <!-- Top Action Bar -->
     <div
-      class="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      class="flex flex-col sm:flex-row sm:items-start justify-between gap-3"
     >
       <!-- Title & Back Button -->
       <div class="flex items-center gap-2 min-w-0">
@@ -2400,9 +2400,16 @@ onUnmounted(() => {
         >
           <ArrowLeft class="size-4" />
         </Button>
-        <h2 class="text-xl font-semibold text-foreground truncate">
-          {{ activeRoute ? activeRoute.title : t("explore.title") }}
-        </h2>
+        <div class="min-w-0">
+          <h1
+            class="text-2xl font-semibold tracking-[-0.035em] leading-tight text-foreground truncate"
+          >
+            {{ activeRoute ? activeRoute.title : t("explore.title") }}
+          </h1>
+          <p v-if="!activeRoute" class="text-sm text-muted-foreground mt-1">
+            {{ t("explore.desc") }}
+          </p>
+        </div>
       </div>
 
       <!-- Search Bar & Actions -->
@@ -2476,15 +2483,6 @@ onUnmounted(() => {
             </li>
           </ul>
         </div>
-        <Button
-          variant="default"
-          size="sm"
-          class="h-8 px-3 text-xs font-medium shrink-0"
-          :disabled="!searchInput.trim()"
-          @click="handleSearchSubmit"
-        >
-          {{ t("common.search") }}
-        </Button>
 
         <div class="flex items-center gap-2 shrink-0">
           <Button

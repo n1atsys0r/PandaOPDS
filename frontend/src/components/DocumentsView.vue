@@ -285,7 +285,6 @@ function getDiagnosticLabel(reason) {
   <div class="documents-view flex flex-col gap-6">
     <div class="heading">
       <div>
-        <small>{{ t("documents.header") }}</small>
         <h1 class="text-2xl font-semibold text-foreground">{{ t("documents.title") }}</h1>
         <p class="text-sm text-muted-foreground mt-1">{{ t("documents.description") }}</p>
       </div>

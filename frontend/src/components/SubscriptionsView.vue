@@ -819,7 +819,6 @@ function onDetailCategory(cat) {
     <!-- Standard Page Heading (Aligned with HomeEditor) -->
     <div class="heading">
       <div>
-        <small>{{ t("subscription.header") }}</small>
         <h1 class="text-2xl font-semibold text-foreground">{{ t("subscription.title") }}</h1>
         <p class="text-sm text-muted-foreground mt-1">{{ t("subscription.description") }}</p>
       </div>

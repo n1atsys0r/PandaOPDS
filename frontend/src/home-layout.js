@@ -523,3 +523,30 @@ export function replacesAlternateMode(sections = [], mode) {
     return (sections || []).some((x) => x.group);
   return false;
 }
+
+export function applySourceTypeChange(
+  item,
+  {
+    availableSubscriptions = [],
+    pages = [],
+    isPresetKnown = isKnownPreset,
+  } = {},
+) {
+  if (!item) return;
+  if (item.type === "page") {
+    if (!item.query || !pages.some((p) => p.id === item.query)) {
+      item.query = pages[0]?.id || "home";
+    }
+  } else if (item.type === "preset") {
+    if (!isPresetKnown(item.query)) {
+      item.query = "latest";
+    }
+  } else if (item.type === "search") {
+    item.query = "";
+  } else if (
+    item.type === "subscription" &&
+    !availableSubscriptions.some((sub) => sub.id === item.query)
+  ) {
+    item.query = availableSubscriptions[0]?.id || "";
+  }
+}

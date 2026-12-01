@@ -1,8 +1,7 @@
 export default {
   subscription: {
-    header: "本地订阅",
     title: "订阅",
-    description: "展示本地订阅缓存，支持手动抓取更新与按需缓存封面。",
+    description: "组织你的趣味",
     choose: "订阅来源",
     list_title: "订阅列表",
     add_dialog_title: "新建订阅",
@@ -139,10 +138,8 @@ export default {
       "已核实上游状态；此操作仅解除阻塞且不发起购买，后续需重新获取报价。是否继续？",
   },
   documents: {
-    header: "本地文件",
     title: "归档",
-    description:
-      "管理归档目录中的本地文件。首次启动未遍历目录，请运行扫描以登记文件。",
+    description: "管理你的收藏",
     scan: "扫描目录",
     deep_scan: "深度检查",
     deep_confirm:
@@ -581,6 +578,7 @@ export default {
   },
   explore: {
     title: "探索",
+    desc: "验证你的编排",
     search_placeholder: "搜索画廊、标签或关键词...",
     tag_suggestions: "标签建议",
     clear_search: "清除搜索",
@@ -677,9 +675,8 @@ export default {
     load_manifest_failed: "画廊元数据加载失败",
   },
   home_editor: {
-    header_small: "页面编排",
     title: "编排",
-    desc: "配置首页与各专题页面的导航与内容结构，输出规范的 OPDS 目录。",
+    desc: "定制你的页面",
     save: "保存编排",
     import: "导入",
     export: "导出",

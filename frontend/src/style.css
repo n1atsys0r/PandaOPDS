@@ -319,6 +319,10 @@
   margin-bottom: 1.5rem;
 }
 
+.flex-col.gap-6 > .heading {
+  margin-bottom: 0;
+}
+
 .heading-actions {
   display: flex;
   align-items: center;

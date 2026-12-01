@@ -524,3 +524,64 @@ facet_set = "manga_favs"
 		}
 	}
 }
+
+func TestEmptyGroupTitlesFallbackToTargetTitles(t *testing.T) {
+	homeTOML := `
+[[page]]
+id = "home"
+title = "Home"
+mode = "groups"
+
+[[page.section]]
+kind = "publication"
+group = true
+title = ""
+type = "preset"
+query = "popular"
+count = 5
+
+[[page.section]]
+kind = "publication"
+group = true
+title = ""
+type = "preset"
+query = "toplist:yesterday"
+count = 5
+
+[[page.section]]
+kind = "publication"
+group = true
+title = ""
+type = "search"
+query = "language:chinese"
+count = 5
+`
+	server := newHomePreviewServer(t, homeTOML, homePreviewTransport(func(r *http.Request) (*http.Response, error) {
+		return homePreviewResponse(r, `<div class="gl1e"><a class="glink" href="/g/101/aaa/">Item 1</a></div>`), nil
+	}))
+
+	rr := httptest.NewRecorder()
+	server.rootV20(rr, httptest.NewRequest(http.MethodGet, "/opds/v2.0", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("rootV20 status=%d: %s", rr.Code, rr.Body.String())
+	}
+	var doc struct {
+		Groups []struct {
+			Metadata struct {
+				Title string `json:"title"`
+			} `json:"metadata"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Groups) != 3 {
+		t.Fatalf("expected 3 groups, got %d", len(doc.Groups))
+	}
+	want := []string{"Popular", "Yesterday", "language:chinese"}
+	for i, w := range want {
+		if doc.Groups[i].Metadata.Title != w {
+			t.Errorf("group[%d] title = %q, want %q", i, doc.Groups[i].Metadata.Title, w)
+		}
+	}
+}

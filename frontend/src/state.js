@@ -1050,13 +1050,13 @@ function addGroupSection(kind) {
       ? {
           kind: "navigation",
           group: true,
-          title: t("home_editor.nav_group_default_title"),
+          title: "",
           items: [{ title: "", type: "preset", query: "latest" }],
         }
       : {
           kind: "publication",
           group: true,
-          title: t("home_editor.popular"),
+          title: "",
           type: "preset",
           query: "popular",
           count: 10,

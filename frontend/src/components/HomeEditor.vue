@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/dialog";
 import { useApp } from "@/state.js";
 import {
+  applySourceTypeChange,
   canUseFacets,
   replacesAlternateMode,
   isValidSlug,
@@ -457,24 +458,11 @@ const homeReplaceWarning = computed(() => {
 });
 
 function handleNavTypeChange(item) {
-  if (item.type === "page") {
-    if (!item.query || !s.pages.value.some((p) => p.id === item.query)) {
-      item.query = s.pages.value[0]?.id || "home";
-    }
-  } else if (item.type === "preset") {
-    if (!isKnownPreset(item.query)) {
-      item.query = "latest";
-    }
-  } else if (item.type === "search") {
-    if (item.query && isKnownPreset(item.query)) {
-      item.query = "";
-    }
-  } else if (
-    item.type === "subscription" &&
-    !availableSubscriptions.value.some((sub) => sub.id === item.query)
-  ) {
-    item.query = availableSubscriptions.value[0]?.id || "";
-  }
+  applySourceTypeChange(item, {
+    availableSubscriptions: availableSubscriptions.value,
+    pages: s.pages.value,
+    isPresetKnown: isKnownPreset,
+  });
   s.homeDirty.value = true;
 }
 
@@ -565,7 +553,10 @@ function getNavTargetTitle(nav) {
     return nav.query || "";
   }
   if (nav.type === "search") {
-    return nav.query || "";
+    return nav.query?.trim() || "";
+  }
+  if (nav.type === "subscription") {
+    return nav.query ? subscriptionLabel(nav.query) : "";
   }
   if (nav.type === "page") {
     return getPageTitle(nav.query);
@@ -573,15 +564,31 @@ function getNavTargetTitle(nav) {
   return nav.query || "";
 }
 
-function handleTypeChange(item) {
-  if (item.type === "preset" && !isKnownPreset(item.query)) {
-    item.query = "latest";
+function getGroupTitlePlaceholder(item) {
+  if (!item) return t("home_editor.pub_group_title_placeholder");
+  if (item.kind === "navigation") {
+    return t("home_editor.nav_group_title_placeholder");
   }
-  if (
-    item.type === "subscription" &&
-    !availableSubscriptions.value.some((sub) => sub.id === item.query)
-  )
-    item.query = availableSubscriptions.value[0]?.id || "";
+  return (
+    getNavTargetTitle(item) || t("home_editor.pub_group_title_placeholder")
+  );
+}
+
+function getGroupDisplayTitle(item) {
+  if (!item) return t("home_editor.unnamed_section");
+  if (item.title) return item.title;
+  if (item.kind === "publication") {
+    return getNavTargetTitle(item) || t("home_editor.unnamed_section");
+  }
+  return t("home_editor.nav_group_default_title");
+}
+
+function handleTypeChange(item) {
+  applySourceTypeChange(item, {
+    availableSubscriptions: availableSubscriptions.value,
+    pages: s.pages.value,
+    isPresetKnown: isKnownPreset,
+  });
   s.homeDirty.value = true;
 }
 
@@ -641,7 +648,6 @@ async function handleImportFileChange(event) {
     <!-- Page Heading -->
     <div class="heading">
       <div>
-        <small>{{ t("home_editor.header_small") }}</small>
         <h1 class="text-2xl font-semibold text-foreground">
           {{ t("home_editor.title") }}
         </h1>
@@ -1866,11 +1872,7 @@ async function handleImportFileChange(event) {
                           <span
                             class="font-medium text-sm text-foreground truncate max-w-[200px] sm:max-w-[260px]"
                           >
-                            {{
-                              item.title ||
-                              item.query ||
-                              t("home_editor.unnamed_section")
-                            }}
+                            {{ getGroupDisplayTitle(item) }}
                           </span>
                           <div
                             class="flex items-center gap-1.5 shrink-0 flex-wrap"
@@ -1996,9 +1998,7 @@ async function handleImportFileChange(event) {
                             >
                             <Input
                               v-model="item.title"
-                              :placeholder="
-                                t('home_editor.pub_group_title_placeholder')
-                              "
+                              :placeholder="getGroupTitlePlaceholder(item)"
                               class="h-8 text-xs bg-background dark:bg-input/30"
                               @update:model-value="s.homeDirty.value = true"
                             />
@@ -2029,7 +2029,9 @@ async function handleImportFileChange(event) {
                               {{
                                 item.type === "preset"
                                   ? t("home_editor.preset_name")
-                                  : t("home_editor.search_query")
+                                  : item.type === "subscription"
+                                    ? t("home_editor.subscription_name")
+                                    : t("home_editor.search_query")
                               }}
                             </label>
                             <select

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  applySourceTypeChange,
   canUseFacets,
   chooseInitialHomeMode,
   createDefaultGlobalNavigation,
@@ -449,4 +450,57 @@ test("subscription sources round-trip for publication and navigation layouts", (
   const publications = serializeHomeLayout(layout, "publications");
   assert.equal(publications[1].type, "subscription");
   assert.equal(publications[1].query, "sub-id");
+});
+
+test("switching from preset, subscription, or page to search clears query", () => {
+  const fromPreset = { type: "search", query: "popular" };
+  applySourceTypeChange(fromPreset);
+  assert.equal(fromPreset.query, "");
+
+  const fromSub = { type: "search", query: "sub-123" };
+  applySourceTypeChange(fromSub, {
+    availableSubscriptions: [{ id: "sub-123", name: "My Sub" }],
+  });
+  assert.equal(fromSub.query, "");
+
+  const fromPage = { type: "search", query: "toplists" };
+  applySourceTypeChange(fromPage, {
+    pages: [{ id: "home" }, { id: "toplists" }],
+  });
+  assert.equal(fromPage.query, "");
+
+  const toPreset = { type: "preset", query: "not-a-preset" };
+  applySourceTypeChange(toPreset);
+  assert.equal(toPreset.query, "latest");
+
+  const toSub = { type: "subscription", query: "popular" };
+  applySourceTypeChange(toSub, {
+    availableSubscriptions: [{ id: "sub-1", name: "First Sub" }],
+  });
+  assert.equal(toSub.query, "sub-1");
+});
+
+test("en locale home_editor preset list items have no parenthetical suffixes", async () => {
+  const { default: en } = await import("./locales/en.js");
+  const keys = [
+    "latest",
+    "popular",
+    "watched",
+    "favorites",
+    "archives",
+    "history",
+    "toplists_all",
+    "toplist_yesterday",
+    "toplist_month",
+    "toplist_year",
+    "toplist_alltime",
+    "favcat_item",
+  ];
+  for (const k of keys) {
+    assert.equal(
+      /[()]/.test(en.home_editor[k]),
+      false,
+      `en.home_editor.${k} should not contain parentheses: ${en.home_editor[k]}`,
+    );
+  }
 });

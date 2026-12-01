@@ -835,6 +835,38 @@ func ResolvePreset(q string) (kind, arg string, err error) {
 	return "", "", fmt.Errorf("unknown preset: %s", q)
 }
 
+// PresetTitle returns the default display title for a built-in preset query.
+func PresetTitle(q string) string {
+	switch q {
+	case "latest":
+		return "Latest"
+	case "popular":
+		return "Popular"
+	case "watched":
+		return "Watched"
+	case "favorites":
+		return "Favorites"
+	case "archives":
+		return "Archives"
+	case "history":
+		return "Recently Read"
+	case "toplist:yesterday":
+		return "Yesterday"
+	case "toplist:month":
+		return "Past Month"
+	case "toplist:year":
+		return "Past Year"
+	case "toplist:alltime":
+		return "All Time"
+	}
+	if strings.HasPrefix(q, "favorites:") {
+		if arg := strings.TrimPrefix(q, "favorites:"); arg != "" {
+			return "Favorites " + arg
+		}
+	}
+	return q
+}
+
 func BuildHref(typ, query string) string {
 	base := "/opds/v2.0"
 	if typ == "subscription" {

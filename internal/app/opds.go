@@ -812,6 +812,29 @@ func (s *Server) rootV20(w http.ResponseWriter, r *http.Request) {
 	s.renderPageV20(w, r, cfg, cfg.HomePage(), true)
 }
 
+func (s *Server) resolveItemTitle(ctx context.Context, cfg home.Config, explicitTitle, itemType, query string) string {
+	if explicitTitle != "" {
+		return explicitTitle
+	}
+	switch itemType {
+	case "page":
+		if p, ok := cfg.FindPage(query); ok && p.Title != "" {
+			return p.Title
+		}
+	case "preset":
+		if t := home.PresetTitle(query); t != "" {
+			return t
+		}
+	case "subscription":
+		if s.Subscriptions != nil && query != "" {
+			if subCfg, err := s.Subscriptions.Store.Get(ctx, query); err == nil && subCfg.Name != "" {
+				return subCfg.Name
+			}
+		}
+	}
+	return query
+}
+
 func (s *Server) renderPageV20(w http.ResponseWriter, r *http.Request, cfg home.Config, p home.Page, isRoot bool) {
 	sections := []home.Section{}
 	for _, sec := range p.Sections {
@@ -835,17 +858,7 @@ func (s *Server) renderPageV20(w http.ResponseWriter, r *http.Request, cfg home.
 		if sec.Type == "preset" && sec.Query == "archives" && s.Store.ReadyCount() == 0 {
 			continue
 		}
-		title := sec.Title
-		if title == "" {
-			if sec.Type == "page" {
-				if p, ok := cfg.FindPage(sec.Query); ok && p.Title != "" {
-					title = p.Title
-				}
-			}
-			if title == "" {
-				title = sec.Query
-			}
-		}
+		title := s.resolveItemTitle(r.Context(), cfg, sec.Title, sec.Type, sec.Query)
 		href := s.builder().Href(home.BuildHref(sec.Type, sec.Query))
 		rootNav = append(rootNav, map[string]any{
 			"title": title,
@@ -859,17 +872,7 @@ func (s *Server) renderPageV20(w http.ResponseWriter, r *http.Request, cfg home.
 	rootPubs := []map[string]any{}
 	var rootSource homePreviewKey
 	for _, sec := range sections {
-		title := sec.Title
-		if title == "" {
-			if sec.Type == "page" {
-				if p, ok := cfg.FindPage(sec.Query); ok && p.Title != "" {
-					title = p.Title
-				}
-			}
-			if title == "" {
-				title = sec.Query
-			}
-		}
+		title := s.resolveItemTitle(r.Context(), cfg, sec.Title, sec.Type, sec.Query)
 		href := s.builder().Href(home.BuildHref(sec.Type, sec.Query))
 		if sec.Kind == "navigation" {
 			if sec.Group {
@@ -885,17 +888,7 @@ func (s *Server) renderPageV20(w http.ResponseWriter, r *http.Request, cfg home.
 					if it.Type == "preset" && it.Query == "archives" && s.Store.ReadyCount() == 0 {
 						continue
 					}
-					itTitle := it.Title
-					if itTitle == "" {
-						if it.Type == "page" {
-							if p, ok := cfg.FindPage(it.Query); ok && p.Title != "" {
-								itTitle = p.Title
-							}
-						}
-						if itTitle == "" {
-							itTitle = it.Query
-						}
-					}
+					itTitle := s.resolveItemTitle(r.Context(), cfg, it.Title, it.Type, it.Query)
 					itHref := s.builder().Href(home.BuildHref(it.Type, it.Query))
 					navLinks = append(navLinks, map[string]any{
 						"title": itTitle,
