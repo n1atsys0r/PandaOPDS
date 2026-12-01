@@ -24,6 +24,9 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-signal-ok: var(--signal-ok);
+  --color-signal-warn: var(--signal-warn);
+  --color-signal-error: var(--signal-error);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -64,6 +67,9 @@
   --accent: oklch(0.96 0.002 17.2);
   --accent-foreground: oklch(0.214 0.009 43.1);
   --destructive: oklch(0.577 0.245 27.325);
+  --signal-ok: #16a34a;
+  --signal-warn: #d97706;
+  --signal-error: #dc2626;
   --border: oklch(0.922 0.005 34.3);
   --input: oklch(0.922 0.005 34.3);
   --ring: oklch(0.714 0.014 41.2);
@@ -102,6 +108,9 @@
   --accent: oklch(0.268 0.011 36.5);
   --accent-foreground: oklch(0.986 0.002 67.8);
   --destructive: oklch(0.704 0.191 22.216);
+  --signal-ok: #4cc38a;
+  --signal-warn: #e5a93c;
+  --signal-error: #e5484d;
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.547 0.021 43.1);
@@ -112,8 +121,8 @@
   --chart-5: oklch(0.268 0.011 36.5);
   --sidebar: oklch(0.214 0.009 43.1);
   --sidebar-foreground: oklch(0.986 0.002 67.8);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.986 0.002 67.8);
+  --sidebar-primary: oklch(0.922 0.005 34.3);
+  --sidebar-primary-foreground: oklch(0.214 0.009 43.1);
   --sidebar-accent: oklch(0.268 0.011 36.5);
   --sidebar-accent-foreground: oklch(0.986 0.002 67.8);
   --sidebar-border: oklch(1 0 0 / 10%);
@@ -284,8 +293,7 @@
 
 .breadcrumb-title {
   color: var(--foreground);
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-weight: 500;
 }
 
 .header-actions {
@@ -308,7 +316,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1.35rem;
+  margin-bottom: 1.5rem;
 }
 
 .heading-actions {
@@ -420,7 +428,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
-  margin: 1.25rem 0;
+  margin: 0 0 1.5rem;
 }
 
 @media (max-width: 1024px) {

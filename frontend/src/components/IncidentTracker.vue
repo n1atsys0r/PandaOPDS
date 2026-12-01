@@ -1,29 +1,27 @@
 <template>
-  <div class="space-y-4 mb-5">
+  <div class="space-y-6">
     <!-- Active Circuit Alert Banner (if circuit is open) -->
     <div
       v-if="isCircuitActive"
-      class="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-foreground shadow-xs animate-in fade-in"
+      class="rounded-xl border border-signal-error/30 bg-signal-error/10 p-4 text-foreground"
     >
       <div
-        class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+        class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
       >
         <div class="flex items-start gap-3">
           <div
-            class="p-2 rounded-full bg-destructive/20 text-destructive mt-0.5 sm:mt-0"
+            class="p-2 rounded-lg bg-signal-error/15 text-signal-error shrink-0"
           >
-            <Flame class="size-5 animate-pulse" />
+            <Flame class="size-4" />
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h3
-                class="text-sm font-semibold text-destructive flex items-center gap-1.5"
-              >
+              <h3 class="text-sm font-medium text-signal-error">
                 {{ t("dashboard.circuit_active_banner") }}
               </h3>
               <Badge
                 variant="destructive"
-                class="text-[10px] font-mono px-2 py-0 h-4.5"
+                class="text-xs font-mono px-2 py-0 h-5"
               >
                 {{ activeReasonLabel }}
               </Badge>
@@ -32,7 +30,7 @@
               {{ t("dashboard.circuit_active_desc") }}
               <span
                 v-if="cooldownLeft > 0"
-                class="font-mono font-medium text-foreground ml-1"
+                class="font-mono tabular-nums font-medium text-foreground ml-1"
               >
                 ({{ t("dashboard.cooldown_remaining") }}:
                 {{ Math.ceil(cooldownLeft) }}s)
@@ -45,10 +43,10 @@
             v-if="activeIncidentId"
             variant="outline"
             size="xs"
-            class="h-8 gap-1.5 border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+            class="h-8 gap-1.5 border-signal-error/30 hover:bg-signal-error/10 hover:text-signal-error"
             @click="openIncident(activeIncidentId)"
           >
-            <Eye class="size-3.5" />
+            <Eye class="size-4" />
             {{ t("dashboard.view_postmortem") }}
           </Button>
           <Button
@@ -59,7 +57,7 @@
             @click="confirmReset"
           >
             <RotateCcw
-              class="size-3.5"
+              class="size-4"
               :class="{ 'animate-spin': s.resettingCircuit.value }"
             />
             {{ t("dashboard.reset_circuit_btn") }}
@@ -69,416 +67,385 @@
     </div>
 
     <!-- Time Range Selector & Top Bar -->
-    <div
-      class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 pt-1"
-    >
+    <div class="space-y-4">
       <div
-        class="inline-flex items-center gap-1 p-1 rounded-full bg-muted/50 border border-border/60 text-xs font-mono"
+        class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
       >
-        <button
-          type="button"
-          class="px-3 py-1 rounded-full transition-all text-xs font-medium cursor-pointer"
-          :class="
-            currentRange === '24h'
-              ? 'bg-background text-foreground shadow-xs font-semibold'
-              : 'text-muted-foreground hover:text-foreground'
-          "
-          @click="selectRange('24h')"
+        <div
+          class="inline-flex items-center gap-1 p-1 rounded-lg bg-muted/60 border border-border text-xs font-mono"
         >
-          {{ t("dashboard.range_24h") }}
-        </button>
-        <button
-          type="button"
-          class="px-3 py-1 rounded-full transition-all text-xs font-medium cursor-pointer"
-          :class="
-            currentRange === '7d'
-              ? 'bg-background text-foreground shadow-xs font-semibold'
-              : 'text-muted-foreground hover:text-foreground'
-          "
-          @click="selectRange('7d')"
-        >
-          {{ t("dashboard.range_7d") }}
-        </button>
-      </div>
-
-      <div
-        class="flex items-center gap-3 text-xs text-muted-foreground font-mono"
-      >
-        <span class="hidden sm:inline">
-          {{ t("dashboard.updated_at") }}: {{ lastUpdateTime }}
-        </span>
-        <Button
-          variant="ghost"
-          size="xs"
-          class="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground"
-          @click="refreshData"
-        >
-          <RotateCcw class="size-3" />
-          <span>{{ t("common.refresh") || "刷新" }}</span>
-        </Button>
-      </div>
-    </div>
-
-    <!-- 4 Big Number KPI Cards (Canonical Shadcn Luma Pattern) -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-      <Card class="shadow-xs hover:shadow-sm transition-shadow">
-        <CardHeader
-          class="flex flex-row items-center justify-between pb-2 space-y-0"
-        >
-          <CardTitle
-            class="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+          <button
+            type="button"
+            class="px-3 py-1 rounded-md transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] text-xs font-medium cursor-pointer"
+            :class="
+              currentRange === '24h'
+                ? 'bg-background text-foreground border border-border'
+                : 'text-muted-foreground hover:text-foreground border border-transparent'
+            "
+            @click="selectRange('24h')"
           >
+            {{ t("dashboard.range_24h") }}
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 rounded-md transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] text-xs font-medium cursor-pointer"
+            :class="
+              currentRange === '7d'
+                ? 'bg-background text-foreground border border-border'
+                : 'text-muted-foreground hover:text-foreground border border-transparent'
+            "
+            @click="selectRange('7d')"
+          >
+            {{ t("dashboard.range_7d") }}
+          </button>
+        </div>
+
+        <div
+          class="flex items-center gap-3 text-xs text-muted-foreground font-mono tabular-nums"
+        >
+          <span class="hidden sm:inline">
+            {{ t("dashboard.updated_at") }}: {{ lastUpdateTime }}
+          </span>
+          <Button
+            variant="ghost"
+            size="xs"
+            class="h-8 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+            @click="refreshData"
+          >
+            <RotateCcw class="size-3.5" />
+            <span>{{ t("common.refresh") }}</span>
+          </Button>
+        </div>
+      </div>
+
+      <!-- Unified Telemetry Strip -->
+      <div
+        class="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-border rounded-xl border border-border bg-card"
+      >
+        <div class="p-4 sm:p-5 space-y-1">
+          <div class="text-xs font-medium text-muted-foreground">
             {{
               t("dashboard.period_requests") || t("dashboard.outbound_requests")
             }}
-          </CardTitle>
-          <CardAction>
-            <Activity class="size-4 text-muted-foreground" />
-          </CardAction>
-        </CardHeader>
-        <CardContent>
+          </div>
           <div
-            class="text-2xl font-bold tracking-tight font-mono text-foreground"
+            class="text-2xl font-medium font-mono tabular-nums text-foreground"
           >
             {{ summary.total_requests }}
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      <Card class="shadow-xs hover:shadow-sm transition-shadow">
-        <CardHeader
-          class="flex flex-row items-center justify-between pb-2 space-y-0"
-        >
-          <CardTitle
-            class="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-          >
+        <div class="p-4 sm:p-5 space-y-1">
+          <div class="text-xs font-medium text-muted-foreground">
             {{ t("dashboard.success_rate") }}
-          </CardTitle>
-          <CardAction>
-            <CheckCircle2 class="size-4 text-muted-foreground" />
-          </CardAction>
-        </CardHeader>
-        <CardContent>
+          </div>
           <div
-            class="text-2xl font-bold tracking-tight font-mono"
+            class="text-2xl font-medium font-mono tabular-nums"
             :class="
-              summary.success_rate < 90 ? 'text-destructive' : 'text-foreground'
+              summary.success_rate < 90
+                ? 'text-signal-error'
+                : 'text-foreground'
             "
           >
             {{ summary.success_rate }}%
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      <Card class="shadow-xs hover:shadow-sm transition-shadow">
-        <CardHeader
-          class="flex flex-row items-center justify-between pb-2 space-y-0"
-        >
-          <CardTitle
-            class="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-          >
+        <div class="p-4 sm:p-5 space-y-1">
+          <div class="text-xs font-medium text-muted-foreground">
             {{ t("dashboard.failures_count") }}
-          </CardTitle>
-          <CardAction>
-            <AlertCircle class="size-4 text-muted-foreground" />
-          </CardAction>
-        </CardHeader>
-        <CardContent>
+          </div>
           <div
-            class="text-2xl font-bold tracking-tight font-mono"
+            class="text-2xl font-medium font-mono tabular-nums"
             :class="
-              summary.failures > 0 ? 'text-destructive' : 'text-foreground'
+              summary.failures > 0 ? 'text-signal-error' : 'text-foreground'
             "
           >
             {{ summary.failures }}
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      <Card class="shadow-xs hover:shadow-sm transition-shadow">
-        <CardHeader
-          class="flex flex-row items-center justify-between pb-2 space-y-0"
-        >
-          <CardTitle
-            class="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-          >
+        <div class="p-4 sm:p-5 space-y-1">
+          <div class="text-xs font-medium text-muted-foreground">
             {{ t("dashboard.avg_duration") }}
-          </CardTitle>
-          <CardAction>
-            <Clock class="size-4 text-muted-foreground" />
-          </CardAction>
-        </CardHeader>
-        <CardContent>
+          </div>
           <div
-            class="text-2xl font-bold tracking-tight font-mono text-foreground"
+            class="text-2xl font-medium font-mono tabular-nums text-foreground"
           >
             {{ summary.avg_duration_ms }}
             <span class="text-xs font-normal text-muted-foreground">ms</span>
           </div>
-        </CardContent>
-      </Card>
-    </div>
-
-    <!-- Main Visual: Request Activity Bar Chart (Luma Taupe Theme) -->
-    <Card class="shadow-xs hover:shadow-sm transition-shadow">
-      <CardHeader class="pb-3 border-b border-border/50">
-        <div
-          class="flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-        >
-          <div>
-            <CardTitle class="text-base font-semibold text-foreground">
-              {{ t("dashboard.request_activity") }}
-            </CardTitle>
-            <CardDescription class="text-xs text-muted-foreground mt-0.5">
-              {{ t("dashboard.request_activity_desc") }}
-            </CardDescription>
-          </div>
-
-          <!-- Legend -->
-          <div
-            class="flex items-center gap-3.5 text-xs text-muted-foreground font-mono"
-          >
-            <span class="flex items-center gap-1.5">
-              <span class="size-2 rounded-full bg-emerald-500"></span>
-              {{ t("dashboard.success_req") }}
-            </span>
-            <span class="flex items-center gap-1.5">
-              <span class="size-2 rounded-full bg-amber-500"></span>
-              {{ t("dashboard.error_req") }}
-            </span>
-            <span class="flex items-center gap-1.5">
-              <span class="size-2 rounded-full bg-destructive"></span>
-              {{ t("dashboard.circuit_req") }}
-            </span>
-          </div>
         </div>
-      </CardHeader>
+      </div>
 
-      <CardContent class="pt-5 pb-4 space-y-3">
-        <!-- The Bar Chart Container -->
-        <div class="relative h-44 sm:h-52 w-full flex flex-col justify-end">
-          <!-- Background Y-Axis Guide Lines -->
-          <div
-            class="absolute inset-x-0 inset-y-0 flex flex-col justify-between pointer-events-none"
-          >
+      <!-- Asymmetric 2:1 Telemetry Moment: Main Chart + Ranked Breakdowns -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+        <!-- Main Visual: Request Activity Bar Chart -->
+        <Card class="lg:col-span-2 border-border flex flex-col">
+          <CardHeader class="pb-3 border-b border-border/60">
             <div
-              class="border-b border-border/40 w-full flex items-center justify-end pr-1 text-[10px] font-mono text-muted-foreground/60"
+              class="flex flex-col sm:flex-row sm:items-center justify-between gap-2"
             >
-              {{ maxBarVolume }}
-            </div>
-            <div
-              class="border-b border-border/25 w-full flex items-center justify-end pr-1 text-[10px] font-mono text-muted-foreground/50"
-            >
-              {{ Math.round(maxBarVolume / 2) }}
-            </div>
-            <div
-              class="border-b border-border/40 w-full flex items-center justify-end pr-1 text-[10px] font-mono text-muted-foreground/60"
-            >
-              0
-            </div>
-          </div>
+              <div>
+                <CardTitle class="text-sm font-medium text-foreground">
+                  {{ t("dashboard.request_activity") }}
+                </CardTitle>
+                <CardDescription class="text-xs text-muted-foreground mt-1">
+                  {{ t("dashboard.request_activity_desc") }}
+                </CardDescription>
+              </div>
 
-          <!-- Bars Flow -->
-          <TooltipProvider :delay-duration="50">
-            <div
-              class="relative z-10 w-full h-full flex items-end px-1"
-              :class="
-                currentRange === '7d' ? 'gap-0.5 sm:gap-1' : 'gap-1 sm:gap-1.5'
-              "
-            >
-              <Tooltip
-                v-for="(slot, idx) in activitySlots"
-                :key="slot.timestamp || idx"
+              <!-- Legend -->
+              <div
+                class="flex items-center gap-4 text-xs text-muted-foreground font-mono"
               >
-                <TooltipTrigger as-child>
-                  <div
-                    class="flex-1 h-full flex flex-col justify-end items-center group cursor-pointer"
-                  >
-                    <!-- Bar Column -->
-                    <div
-                      class="w-full rounded-t-xs transition-all duration-200 flex flex-col justify-end overflow-hidden"
-                      :style="{
-                        height: barHeightPercent(slot),
-                      }"
-                    >
-                      <!-- Circuit Open or Blocked slice (top, red) -->
-                      <div
-                        v-if="
-                          slot.status === 'circuit_open' ||
-                          slot.blocked_count > 0
-                        "
-                        class="w-full bg-destructive transition-all"
-                        :class="{
-                          'animate-pulse': slot.status === 'circuit_open',
-                        }"
-                        :style="{ height: blockedHeightPercent(slot) }"
-                      ></div>
-                      <!-- Error / Failure slice (middle, amber) -->
-                      <div
-                        v-if="
-                          slot.failure_count > 0 &&
-                          slot.status !== 'circuit_open'
-                        "
-                        class="w-full bg-amber-500 transition-all"
-                        :style="{ height: errorHeightPercent(slot) }"
-                      ></div>
-                      <!-- Success slice (bottom, emerald) -->
-                      <div
-                        v-if="
-                          slot.success_count > 0 &&
-                          slot.status !== 'circuit_open'
-                        "
-                        class="w-full bg-emerald-500/90 group-hover:bg-emerald-500 transition-colors flex-1"
-                      ></div>
-                    </div>
+                <span class="flex items-center gap-1.5">
+                  <span class="size-2 rounded-full bg-signal-ok"></span>
+                  {{ t("dashboard.success_req") }}
+                </span>
+                <span class="flex items-center gap-1.5">
+                  <span class="size-2 rounded-full bg-signal-warn"></span>
+                  {{ t("dashboard.error_req") }}
+                </span>
+                <span class="flex items-center gap-1.5">
+                  <span class="size-2 rounded-full bg-signal-error"></span>
+                  {{ t("dashboard.circuit_req") }}
+                </span>
+              </div>
+            </div>
+          </CardHeader>
 
-                    <!-- Idle / Zero Stub -->
+          <CardContent class="pt-6 pb-4 space-y-3 flex-1 flex flex-col justify-end">
+            <!-- The Bar Chart Container -->
+            <div class="relative h-56 sm:h-64 w-full flex flex-col justify-end">
+              <!-- Background Y-Axis Guide Lines -->
+              <div
+                class="absolute inset-x-0 inset-y-0 flex flex-col justify-between pointer-events-none"
+              >
+                <div
+                  class="border-b border-border/50 w-full flex items-center justify-end pr-1 text-xs font-mono tabular-nums text-muted-foreground/70"
+                >
+                  {{ maxBarVolume }}
+                </div>
+                <div
+                  class="border-b border-border/30 w-full flex items-center justify-end pr-1 text-xs font-mono tabular-nums text-muted-foreground/60"
+                >
+                  {{ Math.round(maxBarVolume / 2) }}
+                </div>
+                <div
+                  class="border-b border-border/50 w-full flex items-center justify-end pr-1 text-xs font-mono tabular-nums text-muted-foreground/70"
+                >
+                  0
+                </div>
+              </div>
+
+              <!-- Bars Flow -->
+              <TooltipProvider :delay-duration="50">
+                <div
+                  class="relative z-10 w-full h-full flex items-end px-1"
+                  :class="
+                    currentRange === '7d'
+                      ? 'gap-0.5 sm:gap-1'
+                      : 'gap-1 sm:gap-1.5'
+                  "
+                >
+                  <Tooltip
+                    v-for="(slot, idx) in activitySlots"
+                    :key="slot.timestamp || idx"
+                  >
+                    <TooltipTrigger as-child>
+                      <div
+                        class="flex-1 h-full flex flex-col justify-end items-center group cursor-pointer"
+                      >
+                        <!-- Bar Column -->
+                        <div
+                          class="w-full rounded-t-[2px] flex flex-col justify-end overflow-hidden"
+                          :style="{
+                            height: barHeightPercent(slot),
+                          }"
+                        >
+                          <!-- Circuit Open or Blocked slice (top) -->
+                          <div
+                            v-if="
+                              slot.status === 'circuit_open' ||
+                              slot.blocked_count > 0
+                            "
+                            class="w-full bg-signal-error"
+                            :style="{ height: blockedHeightPercent(slot) }"
+                          ></div>
+                          <!-- Error / Failure slice (middle) -->
+                          <div
+                            v-if="
+                              slot.failure_count > 0 &&
+                              slot.status !== 'circuit_open'
+                            "
+                            class="w-full bg-signal-warn"
+                            :style="{ height: errorHeightPercent(slot) }"
+                          ></div>
+                          <!-- Success slice (bottom) -->
+                          <div
+                            v-if="
+                              slot.success_count > 0 &&
+                              slot.status !== 'circuit_open'
+                            "
+                            class="w-full bg-signal-ok/85 group-hover:bg-signal-ok transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] flex-1"
+                          ></div>
+                        </div>
+
+                        <!-- Idle / Zero Stub -->
+                        <div
+                          v-if="
+                            slot.total_count === 0 &&
+                            slot.status !== 'circuit_open'
+                          "
+                          class="w-full h-0.5 bg-border group-hover:bg-muted-foreground/40 transition-colors duration-150"
+                        ></div>
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="top"
+                      :side-offset="6"
+                      class="flex flex-col items-start gap-1.5 text-xs py-2 px-3 font-mono tabular-nums"
+                    >
+                      <div class="font-medium text-background">
+                        {{ slot.label }}
+                      </div>
+                      <div class="flex items-center gap-3 text-background/90">
+                        <span class="inline-flex items-center gap-1.5">
+                          <span class="size-2 rounded-full bg-signal-ok"></span>
+                          {{ slot.success_count }}
+                        </span>
+                        <span
+                          v-if="slot.failure_count > 0"
+                          class="inline-flex items-center gap-1.5"
+                        >
+                          <span class="size-2 rounded-full bg-signal-warn"></span>
+                          {{ slot.failure_count }}
+                        </span>
+                        <span
+                          v-if="slot.blocked_count > 0"
+                          class="inline-flex items-center gap-1.5"
+                        >
+                          <span class="size-2 rounded-full bg-signal-error"></span>
+                          {{ slot.blocked_count }}
+                        </span>
+                        <span class="text-background/60">
+                          · {{ t("dashboard.reqs_unit", { count: slot.total_count }) }}
+                        </span>
+                      </div>
+                      <div
+                        v-if="slot.status === 'circuit_open'"
+                        class="inline-flex items-center gap-1.5 text-signal-error font-medium"
+                      >
+                        <span class="size-2 rounded-full bg-signal-error"></span>
+                        {{ reasonLabel(slot.reason) }}
+                      </div>
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+              </TooltipProvider>
+            </div>
+
+            <!-- X-Axis Timeline Labels -->
+            <div
+              class="flex items-center justify-between text-xs font-mono tabular-nums text-muted-foreground pt-2 px-1 border-t border-border/50"
+            >
+              <span>{{ firstSlotLabel }}</span>
+              <span class="hidden md:inline">{{ quarterSlotLabel }}</span>
+              <span class="hidden sm:inline">{{ midSlotLabel }}</span>
+              <span class="hidden md:inline">{{ threeQuarterSlotLabel }}</span>
+              <span>{{ lastSlotLabel }}</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <!-- Narrower Ranked Breakdowns Column -->
+        <Card class="border-border flex flex-col">
+          <CardHeader class="pb-3 border-b border-border/60">
+            <CardTitle class="text-sm font-medium text-foreground">
+              {{ t("dashboard.request_sources") }}
+            </CardTitle>
+            <CardDescription class="text-xs text-muted-foreground mt-1">
+              {{ t("dashboard.request_sources_desc") }}
+            </CardDescription>
+          </CardHeader>
+          <CardContent class="pt-4 space-y-5 flex-1">
+            <div class="space-y-3">
+              <div
+                v-for="source in requestSources"
+                :key="source.key"
+                class="space-y-1.5 text-xs font-mono tabular-nums"
+              >
+                <div
+                  class="flex items-center justify-between text-muted-foreground"
+                >
+                  <span class="text-foreground font-medium">{{
+                    source.label
+                  }}</span>
+                  <span>{{ source.count }}</span>
+                </div>
+                <div class="w-full bg-muted rounded-xs h-1 overflow-hidden">
+                  <div
+                    class="h-full rounded-xs"
+                    :class="source.count > 0 ? 'bg-foreground/70' : 'bg-muted'"
+                    :style="{ width: `${source.percentage}%` }"
+                  ></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-4 border-t border-border/60 space-y-3">
+              <div>
+                <div class="text-sm font-medium text-foreground">
+                  {{ t("dashboard.failure_causes") }}
+                </div>
+                <div class="text-xs text-muted-foreground mt-0.5">
+                  {{ t("dashboard.failure_causes_desc") }}
+                </div>
+              </div>
+              <div class="space-y-3">
+                <div
+                  v-for="cause in failureCauses"
+                  :key="cause.key"
+                  class="space-y-1.5 text-xs font-mono tabular-nums"
+                >
+                  <div
+                    class="flex items-center justify-between text-muted-foreground"
+                  >
+                    <span class="text-foreground font-medium">{{
+                      cause.label
+                    }}</span>
+                    <span>{{ cause.count }}</span>
+                  </div>
+                  <div class="w-full bg-muted rounded-xs h-1 overflow-hidden">
                     <div
-                      v-if="
-                        slot.total_count === 0 && slot.status !== 'circuit_open'
+                      class="h-full rounded-xs"
+                      :class="
+                        cause.count > 0 ? causeColorClass(cause.key) : 'bg-muted'
                       "
-                      class="w-full h-1 bg-muted rounded-full group-hover:bg-muted-foreground/30 transition-colors"
+                      :style="{ width: `${cause.percentage}%` }"
                     ></div>
                   </div>
-                </TooltipTrigger>
-                <TooltipContent
-                  side="top"
-                  :side-offset="6"
-                  class="flex flex-col items-start gap-1 text-xs py-2 px-3 font-mono"
-                >
-                  <div class="font-semibold text-background">
-                    {{ slot.label }}
-                  </div>
-                  <div class="flex items-center gap-2 text-background/85">
-                    <span
-                      class="text-emerald-400 dark:text-emerald-600 font-medium"
-                      >✓ {{ slot.success_count }}</span
-                    >
-                    <span
-                      v-if="slot.failure_count > 0"
-                      class="text-amber-400 dark:text-amber-600 font-medium"
-                    >
-                      ⚠ {{ slot.failure_count }}
-                    </span>
-                    <span
-                      v-if="slot.blocked_count > 0"
-                      class="text-red-300 dark:text-red-600 font-semibold"
-                    >
-                      ✕ {{ slot.blocked_count }}
-                    </span>
-                    <span class="text-background/60"
-                      >· {{ slot.total_count }} reqs</span
-                    >
-                  </div>
-                  <div
-                    v-if="slot.status === 'circuit_open'"
-                    class="text-red-300 dark:text-red-600 font-bold"
-                  >
-                    🔴 {{ reasonLabel(slot.reason) }}
-                  </div>
-                </TooltipContent>
-              </Tooltip>
+                </div>
+              </div>
             </div>
-          </TooltipProvider>
-        </div>
-
-        <!-- X-Axis Timeline Labels -->
-        <div
-          class="flex items-center justify-between text-[11px] font-mono text-muted-foreground pt-1 px-1 border-t border-border/40"
-        >
-          <span>{{ firstSlotLabel }}</span>
-          <span class="hidden md:inline">{{ quarterSlotLabel }}</span>
-          <span class="hidden sm:inline">{{ midSlotLabel }}</span>
-          <span class="hidden md:inline">{{ threeQuarterSlotLabel }}</span>
-          <span>{{ lastSlotLabel }}</span>
-        </div>
-      </CardContent>
-    </Card>
-
-    <!-- 2x2 Breakdown Cards (Failure Causes & Request Sources) -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-      <!-- Failure Causes -->
-      <Card class="shadow-xs hover:shadow-sm transition-shadow">
-        <CardHeader class="pb-3 border-b border-border/50">
-          <CardTitle class="text-sm font-semibold text-foreground">
-            {{ t("dashboard.failure_causes") }}
-          </CardTitle>
-          <CardDescription class="text-xs text-muted-foreground">
-            {{ t("dashboard.failure_causes_desc") }}
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="pt-4 space-y-3">
-          <div
-            v-for="cause in failureCauses"
-            :key="cause.key"
-            class="space-y-1.5 text-xs font-mono"
-          >
-            <div
-              class="flex items-center justify-between text-muted-foreground"
-            >
-              <span class="text-foreground font-medium">{{ cause.label }}</span>
-              <span>{{ cause.count }}</span>
-            </div>
-            <div class="w-full bg-muted rounded-full h-1.5 overflow-hidden">
-              <div
-                class="h-full rounded-full transition-all duration-300"
-                :class="
-                  cause.count > 0 ? causeColorClass(cause.key) : 'bg-muted'
-                "
-                :style="{ width: `${cause.percentage}%` }"
-              ></div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <!-- Request Sources -->
-      <Card class="shadow-xs hover:shadow-sm transition-shadow">
-        <CardHeader class="pb-3 border-b border-border/50">
-          <CardTitle class="text-sm font-semibold text-foreground">
-            {{ t("dashboard.request_sources") }}
-          </CardTitle>
-          <CardDescription class="text-xs text-muted-foreground">
-            {{ t("dashboard.request_sources_desc") }}
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="pt-4 space-y-3">
-          <div
-            v-for="source in requestSources"
-            :key="source.key"
-            class="space-y-1.5 text-xs font-mono"
-          >
-            <div
-              class="flex items-center justify-between text-muted-foreground"
-            >
-              <span class="text-foreground font-medium">{{
-                source.label
-              }}</span>
-              <span>{{ source.count }}</span>
-            </div>
-            <div class="w-full bg-muted rounded-full h-1.5 overflow-hidden">
-              <div
-                class="h-full rounded-full transition-all duration-300"
-                :class="source.count > 0 ? 'bg-emerald-500' : 'bg-muted'"
-                :style="{ width: `${source.percentage}%` }"
-              ></div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
     </div>
 
     <!-- Recent Incidents & Flight Recorder Card -->
-    <Card class="shadow-xs hover:shadow-sm transition-shadow">
-      <CardHeader class="pb-3 border-b border-border/50">
+    <Card class="border-border">
+      <CardHeader class="pb-3 border-b border-border/60">
         <div class="flex items-center justify-between">
-          <CardTitle class="text-base font-semibold text-foreground">
+          <CardTitle class="text-sm font-medium text-foreground">
             {{ t("dashboard.incidents_title") }}
           </CardTitle>
-          <span class="text-xs font-mono text-muted-foreground">
-            {{
-              incidentsList.length > 0 ? `${incidentsList.length} items` : ""
-            }}
+          <span
+            v-if="incidentsList.length > 0"
+            class="text-xs font-mono tabular-nums text-muted-foreground"
+          >
+            {{ t("dashboard.items_count", { count: incidentsList.length }) }}
           </span>
         </div>
       </CardHeader>
@@ -487,7 +454,7 @@
         <!-- Empty state -->
         <div
           v-if="incidentsList.length === 0"
-          class="flex items-center gap-3 p-4 rounded-xl border border-border/40 bg-muted/20 text-xs text-muted-foreground"
+          class="flex items-center gap-3 p-4 rounded-lg border border-border/60 bg-muted/20 text-xs text-muted-foreground"
         >
           <ShieldCheck class="size-4 text-muted-foreground shrink-0" />
           <span>{{ t("dashboard.incidents_empty") }}</span>
@@ -496,52 +463,54 @@
         <!-- Incidents List -->
         <div
           v-else
-          class="divide-y divide-border/50 rounded-xl border border-border/60 overflow-hidden"
+          class="divide-y divide-border/60 rounded-lg border border-border overflow-hidden"
         >
           <div
             v-for="inc in incidentsList"
             :key="inc.id"
-            class="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 gap-2 bg-card hover:bg-muted/30 transition-colors"
+            class="flex flex-col sm:flex-row sm:items-center justify-between p-4 gap-3 bg-card hover:bg-muted/30 transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
           >
-            <div class="flex items-start sm:items-center gap-2.5">
+            <div class="flex items-start sm:items-center gap-3 min-w-0">
               <span
                 class="size-2 rounded-full mt-1.5 sm:mt-0 shrink-0"
                 :class="
                   inc.state === 'ongoing'
-                    ? 'bg-destructive animate-pulse'
+                    ? 'bg-signal-error'
                     : inc.state === 'recovered'
                       ? 'bg-foreground'
                       : 'bg-muted-foreground'
                 "
               ></span>
-              <div>
-                <div class="flex flex-wrap items-center gap-1.5">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
                   <Badge
                     :variant="
                       inc.state === 'ongoing' ? 'destructive' : 'secondary'
                     "
-                    class="text-[10px] px-2 py-0 h-4.5 font-mono"
+                    class="text-xs px-2 py-0 h-5 font-mono font-normal"
                   >
                     {{ stateLabel(inc.state) }}
                   </Badge>
                   <Badge
                     variant="outline"
-                    class="text-[10px] px-2 py-0 h-4.5 font-mono text-muted-foreground"
+                    class="text-xs px-2 py-0 h-5 font-mono font-normal text-muted-foreground"
                   >
                     {{ reasonLabel(inc.reason) }}
                   </Badge>
-                  <span class="text-xs font-mono text-muted-foreground">
+                  <span
+                    class="text-xs font-mono tabular-nums text-muted-foreground"
+                  >
                     {{ formatFriendlyTime(inc.started_at) }}
                   </span>
                   <span
                     v-if="inc.duration_sec > 0"
-                    class="text-xs font-mono text-muted-foreground"
+                    class="text-xs font-mono tabular-nums text-muted-foreground"
                   >
                     · {{ Math.round(inc.duration_sec) }}s
                   </span>
                 </div>
                 <div
-                  class="text-xs font-mono text-foreground/80 mt-1 truncate max-w-[320px] sm:max-w-[520px]"
+                  class="text-xs font-mono text-foreground/80 mt-1 truncate max-w-80 sm:max-w-lg"
                 >
                   {{ inc.trigger_summary || inc.trigger_path || "—" }}
                 </div>
@@ -553,7 +522,7 @@
             >
               <span
                 v-if="inc.blocked_count > 0"
-                class="text-xs font-mono text-muted-foreground"
+                class="text-xs font-mono tabular-nums text-muted-foreground"
               >
                 {{
                   t("dashboard.shielded_requests_count", {
@@ -568,7 +537,7 @@
                 @click="openIncident(inc.id)"
               >
                 <span>{{ t("dashboard.view_postmortem") }}</span>
-                <ArrowUpRight class="size-3" />
+                <ArrowUpRight class="size-3.5" />
               </Button>
             </div>
           </div>
@@ -582,10 +551,10 @@
         side="right"
         class="w-full sm:max-w-xl md:max-w-2xl overflow-y-auto"
       >
-        <SheetHeader class="pb-3 border-b border-border/50">
+        <SheetHeader class="pb-3 border-b border-border/60">
           <div class="flex items-center gap-2">
-            <Radio class="size-4 text-destructive" />
-            <SheetTitle class="text-base font-semibold">
+            <Radio class="size-4 text-signal-error" />
+            <SheetTitle class="text-base font-medium">
               {{ t("dashboard.postmortem_title") }}
             </SheetTitle>
           </div>
@@ -594,16 +563,16 @@
           </SheetDescription>
         </SheetHeader>
 
-        <div v-if="currentIncident" class="py-4 space-y-5">
+        <div v-if="currentIncident" class="py-4 space-y-6">
           <!-- Overview Status Row -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div class="p-3 rounded-xl border border-border/60 bg-muted/30">
-              <div
-                class="text-[10px] uppercase font-mono tracking-wider text-muted-foreground"
-              >
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-3 rounded-lg border border-border bg-muted/30">
+              <div class="text-xs font-medium text-muted-foreground">
                 {{ t("dashboard.duration") }}
               </div>
-              <div class="text-sm font-bold font-mono text-foreground mt-0.5">
+              <div
+                class="text-sm font-medium font-mono tabular-nums text-foreground mt-1"
+              >
                 {{
                   currentIncident.duration_sec > 0
                     ? `${Math.round(currentIncident.duration_sec)}s`
@@ -613,34 +582,34 @@
                 }}
               </div>
             </div>
-            <div class="p-3 rounded-xl border border-border/60 bg-muted/30">
-              <div
-                class="text-[10px] uppercase font-mono tracking-wider text-muted-foreground"
-              >
+            <div class="p-3 rounded-lg border border-border bg-muted/30">
+              <div class="text-xs font-medium text-muted-foreground">
                 {{ t("dashboard.blocked_shielded") }}
               </div>
-              <div class="text-sm font-bold font-mono text-foreground mt-0.5">
-                {{ currentIncident.blocked_count }} reqs
+              <div
+                class="text-sm font-medium font-mono tabular-nums text-foreground mt-1"
+              >
+                {{
+                  t("dashboard.reqs_unit", {
+                    count: currentIncident.blocked_count,
+                  })
+                }}
               </div>
             </div>
-            <div class="p-3 rounded-xl border border-border/60 bg-muted/30">
-              <div
-                class="text-[10px] uppercase font-mono tracking-wider text-muted-foreground"
-              >
-                Status
+            <div class="p-3 rounded-lg border border-border bg-muted/30">
+              <div class="text-xs font-medium text-muted-foreground">
+                {{ t("dashboard.status_label") }}
               </div>
-              <div class="text-sm font-bold font-mono text-foreground mt-0.5">
+              <div class="text-sm font-medium font-mono text-foreground mt-1">
                 {{ stateLabel(currentIncident.state) }}
               </div>
             </div>
-            <div class="p-3 rounded-xl border border-border/60 bg-muted/30">
-              <div
-                class="text-[10px] uppercase font-mono tracking-wider text-muted-foreground"
-              >
-                Reason
+            <div class="p-3 rounded-lg border border-border bg-muted/30">
+              <div class="text-xs font-medium text-muted-foreground">
+                {{ t("dashboard.reason_label") }}
               </div>
               <div
-                class="text-sm font-bold font-mono text-foreground mt-0.5 truncate"
+                class="text-sm font-medium font-mono text-foreground mt-1 truncate"
                 :title="currentIncident.reason"
               >
                 {{ reasonLabel(currentIncident.reason) }}
@@ -650,18 +619,18 @@
 
           <!-- Ground Zero Trigger Callout -->
           <div
-            class="rounded-xl border border-destructive/30 bg-destructive/5 p-3.5 space-y-2"
+            class="rounded-xl border border-signal-error/30 bg-signal-error/5 p-4 space-y-2"
           >
             <div
-              class="flex items-center gap-2 text-destructive font-semibold text-xs"
+              class="flex items-center gap-2 text-signal-error font-medium text-xs"
             >
               <Flame class="size-4" />
               <span>{{ t("dashboard.ground_zero") }}</span>
             </div>
             <div
-              class="font-mono text-xs bg-background/90 p-3 rounded-lg border border-border/50 text-foreground break-all"
+              class="font-mono text-xs bg-background p-3 rounded-lg border border-border text-foreground break-all"
             >
-              <div class="text-muted-foreground font-semibold">
+              <div class="text-muted-foreground font-medium">
                 {{ currentIncident.trigger_trace?.method || "GET" }}
                 {{
                   currentIncident.trigger_trace?.path ||
@@ -670,9 +639,9 @@
               </div>
               <div
                 v-if="currentIncident.trigger_error"
-                class="text-destructive font-medium mt-1"
+                class="text-signal-error font-medium mt-1"
               >
-                Error: {{ currentIncident.trigger_error }}
+                {{ currentIncident.trigger_error }}
               </div>
             </div>
           </div>
@@ -683,13 +652,17 @@
             <div>
               <div class="flex items-center justify-between mb-2">
                 <span
-                  class="text-xs font-semibold text-foreground flex items-center gap-1.5"
+                  class="text-xs font-medium text-foreground flex items-center gap-1.5"
                 >
-                  <Clock class="size-3.5 text-muted-foreground" />
+                  <Clock class="size-4 text-muted-foreground" />
                   {{ t("dashboard.traces_before") }}
                 </span>
-                <span class="text-[10px] font-mono text-muted-foreground">
-                  {{ currentIncident.traces_before?.length || 0 }} traces
+                <span class="text-xs font-mono tabular-nums text-muted-foreground">
+                  {{
+                    t("dashboard.traces_count", {
+                      count: currentIncident.traces_before?.length || 0,
+                    })
+                  }}
                 </span>
               </div>
               <div
@@ -697,40 +670,40 @@
                   !currentIncident.traces_before ||
                   currentIncident.traces_before.length === 0
                 "
-                class="text-xs text-muted-foreground italic p-3 bg-muted/20 border border-border/40 rounded-lg"
+                class="text-xs text-muted-foreground p-3 bg-muted/20 border border-border rounded-lg"
               >
                 {{ t("dashboard.no_recent_traces") }}
               </div>
-              <div v-else class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              <div v-else class="space-y-2 max-h-48 overflow-y-auto pr-1">
                 <div
                   v-for="tr in currentIncident.traces_before"
                   :key="tr.id"
-                  class="flex items-center justify-between p-2.5 rounded-lg text-[11px] font-mono bg-muted/20 border border-border/40 hover:bg-muted/40 transition-colors"
+                  class="flex items-center justify-between p-3 rounded-lg text-xs font-mono bg-muted/20 border border-border/60 hover:bg-muted/40 transition-colors duration-150"
                 >
                   <div class="flex items-center gap-2 truncate">
                     <Badge
                       variant="outline"
-                      class="text-[9px] px-1.5 py-0 h-4 uppercase font-semibold text-muted-foreground shrink-0"
+                      class="text-xs px-1.5 py-0 h-5 font-normal text-muted-foreground shrink-0"
                     >
                       {{ tr.kind || "req" }}
                     </Badge>
-                    <span class="text-muted-foreground shrink-0">{{
+                    <span class="text-muted-foreground tabular-nums shrink-0">{{
                       formatTime(tr.timestamp)
                     }}</span>
                     <span class="truncate text-foreground"
                       >{{ tr.method }} {{ tr.path }}</span
                     >
                   </div>
-                  <div class="flex items-center gap-2 shrink-0">
+                  <div class="flex items-center gap-2 shrink-0 tabular-nums">
                     <span
                       v-if="tr.client_ip"
-                      class="text-muted-foreground text-[10px] hidden sm:inline"
+                      class="text-muted-foreground text-xs hidden sm:inline"
                       >{{ tr.client_ip }}</span
                     >
                     <span
                       :class="
                         tr.status >= 500
-                          ? 'text-destructive font-bold'
+                          ? 'text-signal-error font-medium'
                           : 'text-foreground font-medium'
                       "
                     >
@@ -750,38 +723,40 @@
             >
               <div class="flex items-center justify-between mb-2">
                 <span
-                  class="text-xs font-semibold text-destructive flex items-center gap-1.5"
+                  class="text-xs font-medium text-signal-error flex items-center gap-1.5"
                 >
-                  <ShieldCheck class="size-3.5" />
+                  <ShieldCheck class="size-4" />
                   {{ t("dashboard.traces_during") }}
                 </span>
-                <span class="text-[10px] font-mono text-muted-foreground">
-                  {{ currentIncident.traces_during.length }} sampled
+                <span class="text-xs font-mono tabular-nums text-muted-foreground">
+                  {{
+                    t("dashboard.sampled_count", {
+                      count: currentIncident.traces_during.length,
+                    })
+                  }}
                 </span>
               </div>
-              <div class="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+              <div class="space-y-2 max-h-44 overflow-y-auto pr-1">
                 <div
                   v-for="tr in currentIncident.traces_during"
                   :key="tr.id"
-                  class="flex items-center justify-between p-2.5 rounded-lg text-[11px] font-mono bg-destructive/5 border border-destructive/20"
+                  class="flex items-center justify-between p-3 rounded-lg text-xs font-mono bg-signal-error/5 border border-signal-error/20"
                 >
                   <div class="flex items-center gap-2 truncate">
                     <Badge
                       variant="destructive"
-                      class="text-[9px] px-1.5 py-0 h-4 uppercase font-bold shrink-0"
+                      class="text-xs px-1.5 py-0 h-5 font-normal shrink-0"
                     >
-                      BLOCKED
+                      503
                     </Badge>
-                    <span class="text-muted-foreground shrink-0">{{
+                    <span class="text-muted-foreground tabular-nums shrink-0">{{
                       formatTime(tr.timestamp)
                     }}</span>
                     <span class="truncate text-foreground"
                       >{{ tr.method }} {{ tr.path }}</span
                     >
                   </div>
-                  <span class="text-destructive font-bold shrink-0"
-                    >503 FAST FAIL</span
-                  >
+                  <span class="text-signal-error font-medium shrink-0">503</span>
                 </div>
               </div>
             </div>
@@ -795,36 +770,40 @@
             >
               <div class="flex items-center justify-between mb-2">
                 <span
-                  class="text-xs font-semibold text-foreground flex items-center gap-1.5"
+                  class="text-xs font-medium text-foreground flex items-center gap-1.5"
                 >
-                  <Activity class="size-3.5 text-muted-foreground" />
+                  <Activity class="size-4 text-muted-foreground" />
                   {{ t("dashboard.traces_after") }}
                 </span>
-                <span class="text-[10px] font-mono text-muted-foreground">
-                  {{ currentIncident.traces_after.length }} traces
+                <span class="text-xs font-mono tabular-nums text-muted-foreground">
+                  {{
+                    t("dashboard.traces_count", {
+                      count: currentIncident.traces_after.length,
+                    })
+                  }}
                 </span>
               </div>
-              <div class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+              <div class="space-y-2 max-h-36 overflow-y-auto pr-1">
                 <div
                   v-for="tr in currentIncident.traces_after"
                   :key="tr.id"
-                  class="flex items-center justify-between p-2.5 rounded-lg text-[11px] font-mono bg-muted/20 border border-border/40"
+                  class="flex items-center justify-between p-3 rounded-lg text-xs font-mono bg-muted/20 border border-border/60"
                 >
                   <div class="flex items-center gap-2 truncate">
                     <Badge
                       variant="secondary"
-                      class="text-[9px] px-1.5 py-0 h-4 uppercase font-semibold shrink-0"
+                      class="text-xs px-1.5 py-0 h-5 font-normal shrink-0"
                     >
                       {{ tr.kind || "probe" }}
                     </Badge>
-                    <span class="text-muted-foreground shrink-0">{{
+                    <span class="text-muted-foreground tabular-nums shrink-0">{{
                       formatTime(tr.timestamp)
                     }}</span>
                     <span class="truncate text-foreground"
                       >{{ tr.method }} {{ tr.path }}</span
                     >
                   </div>
-                  <span class="text-foreground font-bold shrink-0">{{
+                  <span class="text-foreground font-medium tabular-nums shrink-0">{{
                     tr.status
                   }}</span>
                 </div>
@@ -866,8 +845,6 @@ import {
 } from "@/components/ui/sheet";
 import {
   Activity,
-  CheckCircle2,
-  AlertCircle,
   ShieldCheck,
   Flame,
   RotateCcw,
@@ -999,9 +976,9 @@ function errorHeightPercent(slot) {
 
 function causeColorClass(key) {
   if (key === "banned" || key === "exceed" || key === "shielded")
-    return "bg-destructive";
-  if (key === "timeout" || key === "upstream_error") return "bg-amber-500";
-  return "bg-destructive";
+    return "bg-signal-error";
+  if (key === "timeout" || key === "upstream_error") return "bg-signal-warn";
+  return "bg-signal-error";
 }
 
 function selectRange(range) {

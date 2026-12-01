@@ -39,11 +39,11 @@ const readingPercent = computed(() => {
 <template>
   <button
     type="button"
-    class="group relative flex w-full flex-col cursor-pointer text-left transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+    class="group relative flex w-full flex-col cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
     @click="emit('select', publication)"
   >
     <div
-      class="relative aspect-[1/1.414] w-full overflow-hidden rounded-lg border bg-muted shadow-sm transition-shadow group-hover:shadow-md"
+      class="relative aspect-[1/1.414] w-full overflow-hidden rounded-lg border border-border bg-muted transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:border-foreground/30"
     >
       <CoverImage
         :src="publication.coverUrl || publication.cover_url"
@@ -54,7 +54,7 @@ const readingPercent = computed(() => {
       />
       <div
         v-if="publication.category"
-        class="absolute top-1.5 left-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded text-white shadow-sm"
+        class="absolute top-2 left-2 px-1.5 py-0.5 text-xs font-medium rounded-sm text-white leading-none"
         :style="{ backgroundColor: categoryColor }"
       >
         {{ publication.category }}
@@ -62,17 +62,17 @@ const readingPercent = computed(() => {
 
       <!-- Badge with Smooth Transition (e.g. for fading NEW badge) -->
       <Transition
-        enter-active-class="transition duration-200 ease-out"
-        enter-from-class="opacity-0 scale-90"
+        enter-active-class="transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        enter-from-class="opacity-0 scale-95"
         enter-to-class="opacity-100 scale-100"
-        leave-active-class="transition duration-300 ease-in"
+        leave-active-class="transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
         leave-from-class="opacity-100 scale-100"
-        leave-to-class="opacity-0 scale-90"
+        leave-to-class="opacity-0 scale-95"
       >
-        <div v-if="badge" class="absolute top-1.5 right-1.5 z-10">
+        <div v-if="badge" class="absolute top-2 right-2 z-10">
           <Badge
             :variant="badge.variant || 'secondary'"
-            class="text-[10px] px-1.5 py-0 font-medium shadow-xs"
+            class="text-xs px-1.5 py-0 h-5 font-medium"
           >
             {{ badge.label }}
           </Badge>
@@ -85,15 +85,15 @@ const readingPercent = computed(() => {
         class="absolute bottom-0 inset-x-0 h-1 bg-black/60 overflow-hidden z-10 pointer-events-none"
       >
         <div
-          class="h-full bg-primary transition-all duration-300"
+          class="h-full bg-primary transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
           :style="{ width: `${readingPercent}%` }"
         />
       </div>
 
       <div
-        class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between text-[11px] text-white/90 font-medium z-10"
+        class="absolute bottom-2 left-2 right-2 flex items-center justify-between text-xs text-white/90 font-medium z-10 tabular-nums"
       >
-        <div class="flex items-center gap-0.5 shrink-0">
+        <div class="flex items-center gap-1 shrink-0">
           <Star class="size-3 fill-amber-400 text-amber-400" />
           <span>{{ Number(publication.rating || 0).toFixed(1) }}</span>
         </div>
@@ -103,7 +103,7 @@ const readingPercent = computed(() => {
             totalPages > 0 ||
             (readingPercent > 0 && !isCompleted)
           "
-          class="truncate ml-1.5 text-right drop-shadow-xs"
+          class="truncate ml-2 text-right"
         >
           <template v-if="readingPercent > 0 && !isCompleted">
             <template v-if="displayLanguage">

@@ -109,14 +109,14 @@ onBeforeUnmount(() => {
             v-if="needsReviewCount > 0"
             variant="outline"
             size="sm"
-            class="h-9.5 text-xs gap-2 px-3.5 rounded-full border-amber-500/50 bg-background/90 text-amber-600 dark:text-amber-400 backdrop-blur-xl shadow-xl ring-1 ring-amber-500/20 hover:bg-background/95 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            class="h-9 text-xs gap-2 px-3 rounded-lg border-signal-warn/40 bg-card text-signal-warn hover:bg-muted transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
             :title="t('documents.download_jobs')"
           >
-            <AlertTriangle class="size-4 shrink-0 text-amber-500 animate-pulse" />
+            <AlertTriangle class="size-4 shrink-0 text-signal-warn" />
             <span class="font-medium">{{ t("documents.download_jobs") }}</span>
             <Badge
               variant="destructive"
-              class="h-4.5 px-1.5 text-[10px] font-mono leading-none bg-amber-600 text-white rounded-full"
+              class="h-5 px-1.5 text-xs font-mono tabular-nums leading-none bg-signal-warn text-white rounded-sm"
             >
               {{ needsReviewCount }}
             </Badge>
@@ -126,14 +126,14 @@ onBeforeUnmount(() => {
             v-else
             variant="outline"
             size="sm"
-            class="h-9.5 text-xs gap-2 px-3.5 rounded-full border-primary/40 bg-background/90 text-primary backdrop-blur-xl shadow-xl ring-1 ring-primary/20 hover:bg-background/95 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            class="h-9 text-xs gap-2 px-3 rounded-lg border-border bg-card text-foreground hover:bg-muted transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
             :title="t('documents.download_jobs')"
           >
-            <RefreshCw class="size-4 shrink-0 animate-spin text-primary" />
+            <RefreshCw class="size-4 shrink-0 animate-spin text-muted-foreground" />
             <span class="font-medium">{{ t("documents.download_jobs") }}</span>
             <Badge
               variant="secondary"
-              class="h-4.5 px-1.5 text-[10px] font-mono leading-none bg-primary/15 text-primary rounded-full"
+              class="h-5 px-1.5 text-xs font-mono tabular-nums leading-none rounded-sm"
             >
               {{ runningCount }}
             </Badge>
@@ -144,18 +144,18 @@ onBeforeUnmount(() => {
 
     <SheetContent
       side="right"
-      class="w-full sm:max-w-md flex flex-col p-6 gap-5 bg-card border-l border-border/80 shadow-2xl"
+      class="w-full sm:max-w-md flex flex-col p-6 gap-5 bg-card border-l border-border"
     >
       <SheetHeader class="p-0 gap-1.5">
         <div class="flex items-center justify-between pr-8">
           <div class="flex items-center gap-2">
-            <SheetTitle class="text-base font-semibold tracking-tight">
+            <SheetTitle class="text-base font-medium">
               {{ t("documents.download_jobs") }}
             </SheetTitle>
             <Badge
               v-if="jobs.length"
               :variant="needsReviewCount > 0 ? 'destructive' : 'secondary'"
-              class="h-5 px-1.5 text-[11px] font-mono font-normal"
+              class="h-5 px-1.5 text-xs font-mono tabular-nums font-normal"
             >
               {{ jobs.length }}
             </Badge>
@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
             class="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground"
             @click="load"
           >
-            <RefreshCw class="size-3" data-icon="inline-start" />
+            <RefreshCw class="size-3.5" data-icon="inline-start" />
             {{ t("common.refresh") }}
           </Button>
         </div>
@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
         <article
           v-for="job in jobs"
           :key="job.id"
-          class="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-muted/20 p-3.5 text-sm shadow-xs transition-colors hover:border-border"
+          class="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-4 text-sm transition-colors duration-150 hover:border-foreground/20"
         >
           <div class="flex items-start justify-between gap-2">
             <p class="truncate font-medium text-foreground text-xs leading-snug">
@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
             </p>
             <Badge
               :variant="job.status === 'needs_review' ? 'destructive' : job.status === 'running' ? 'default' : 'outline'"
-              class="font-mono text-[10px] uppercase shrink-0"
+              class="font-mono text-xs shrink-0"
             >
               {{ job.status }}
             </Badge>

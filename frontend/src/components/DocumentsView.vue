@@ -280,8 +280,8 @@ function getDiagnosticLabel(reason) {
     <div class="heading">
       <div>
         <small>{{ t("documents.header") }}</small>
-        <h1>{{ t("documents.title") }}</h1>
-        <p>{{ t("documents.description") }}</p>
+        <h1 class="text-2xl font-semibold text-foreground">{{ t("documents.title") }}</h1>
+        <p class="text-sm text-muted-foreground mt-1">{{ t("documents.description") }}</p>
       </div>
       <div class="heading-actions">
         <Button
@@ -341,15 +341,15 @@ function getDiagnosticLabel(reason) {
     <!-- 仅在正在扫描或扫描报错时显示的动态提示条，空闲/正常时零垂直空间占用 -->
     <div
       v-if="scan?.status === 'running'"
-      class="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-2.5 text-xs text-primary shadow-xs"
+      class="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-4 py-2 text-xs text-foreground"
     >
       <div class="flex items-center gap-2">
-        <RefreshCw class="size-3.5 animate-spin text-primary" data-icon="inline-start" />
+        <RefreshCw class="size-3.5 animate-spin text-muted-foreground" data-icon="inline-start" />
         <span class="font-medium">
           {{ scan.deep ? t("documents.deep_scan") : t("documents.scan") }}
           {{ t("documents.scanning") }}...
         </span>
-        <span v-if="scan.scanned != null || scan.imported != null" class="text-muted-foreground">
+        <span v-if="scan.scanned != null || scan.imported != null" class="text-muted-foreground font-mono tabular-nums">
           ({{ scan.scanned ?? scan.imported }} {{ t("documents.scanned") }})
         </span>
       </div>
@@ -379,31 +379,31 @@ function getDiagnosticLabel(reason) {
 
     <!-- 规范化单行卡片工具栏（左侧主要分类，右侧靠右排列搜索与状态筛选） -->
     <div
-      class="p-3 rounded-2xl border border-border/60 bg-card shadow-xs flex flex-wrap items-center justify-between gap-3"
+      class="p-3 rounded-xl border border-border bg-card flex flex-wrap items-center justify-between gap-3"
     >
       <!-- 左侧：主要分类分段器 (全部 / 已关联 / 未关联) + 计数 Badge -->
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-3">
         <ToggleGroup
           type="single"
           :model-value="linked"
           @update:model-value="(val) => { if (val) { page = 1; linked = val; } }"
-          class="bg-muted/60 p-0.5 rounded-lg border border-border/40"
+          class="bg-muted/60 p-1 rounded-lg border border-border"
         >
           <ToggleGroupItem
             value="all"
-            class="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs rounded-md"
+            class="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:border data-[state=on]:border-border rounded-md"
           >
             {{ t("common.all") }}
           </ToggleGroupItem>
           <ToggleGroupItem
             value="linked"
-            class="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs rounded-md"
+            class="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:border data-[state=on]:border-border rounded-md"
           >
             {{ t("documents.linked") }}
           </ToggleGroupItem>
           <ToggleGroupItem
             value="unlinked"
-            class="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs rounded-md"
+            class="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:border data-[state=on]:border-border rounded-md"
           >
             {{ t("documents.unlinked") }}
           </ToggleGroupItem>
@@ -451,14 +451,14 @@ function getDiagnosticLabel(reason) {
 
     <div
       v-if="loading"
-      class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+      class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
     >
       <div
         v-for="i in 6"
         :key="i"
-        class="flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 shadow-xs"
+        class="flex flex-col justify-between rounded-xl border border-border bg-card p-4"
       >
-        <div class="flex items-start gap-3.5">
+        <div class="flex items-start gap-4">
           <Skeleton class="aspect-[1/1.414] w-16 shrink-0 rounded-md" />
           <div class="flex-1 space-y-2">
             <Skeleton class="h-4 w-3/4" />
@@ -467,26 +467,26 @@ function getDiagnosticLabel(reason) {
           </div>
         </div>
         <div class="mt-4 flex gap-2 border-t border-border/40 pt-3">
-          <Skeleton class="h-8 w-16 rounded-full" />
-          <Skeleton class="h-8 w-24 rounded-full" />
+          <Skeleton class="h-8 w-16 rounded-md" />
+          <Skeleton class="h-8 w-24 rounded-md" />
         </div>
       </div>
     </div>
 
     <div
       v-else-if="displayedDocuments.length"
-      class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+      class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
     >
       <Card
         v-for="doc in displayedDocuments"
         :key="doc.id"
         size="sm"
-        class="group/doc min-w-0 p-4 justify-between transition-all hover:border-border hover:shadow-sm"
+        class="group/doc min-w-0 p-4 justify-between transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-foreground/20"
       >
-        <div class="flex items-start gap-3.5">
+        <div class="flex items-start gap-4">
           <div
             v-if="doc.cover_url"
-            class="relative aspect-[1/1.414] w-16 shrink-0 overflow-hidden rounded-md border border-border/60 bg-muted/40 shadow-xs"
+            class="relative aspect-[1/1.414] w-16 shrink-0 overflow-hidden rounded-md border border-border bg-muted/40"
           >
             <CoverImage
               :src="doc.cover_url"
@@ -515,12 +515,12 @@ function getDiagnosticLabel(reason) {
               </div>
               <Badge
                 variant="secondary"
-                class="shrink-0 text-[10px] font-mono uppercase px-1.5 py-0.5"
+                class="shrink-0 text-xs font-mono px-1.5 py-0 h-5 font-normal"
               >
                 {{ doc.format }}
               </Badge>
             </div>
-            <p class="mt-2 text-xs text-muted-foreground">
+            <p class="mt-2 text-xs text-muted-foreground tabular-nums">
               <template v-if="doc.page_count > 0">{{ t("documents.pages", { count: doc.page_count }) }}</template>
               <template v-else>{{ t("documents.page_count_unknown") }}</template>
               · {{ t(`documents.status_${doc.status || "available"}`) }}
@@ -529,7 +529,7 @@ function getDiagnosticLabel(reason) {
             </p>
             <p
               v-if="doc.association_source"
-              class="mt-1 text-[11px] text-muted-foreground font-mono"
+              class="mt-1 text-xs text-muted-foreground font-mono"
             >
               {{ t("documents.association_source") }}: {{ doc.association_source }}
             </p>
@@ -747,14 +747,14 @@ function getDiagnosticLabel(reason) {
 
           <div
             v-if="s.quote.value"
-            class="rounded-xl border border-border/70 bg-muted/30 p-3.5 flex flex-col gap-2.5 shadow-xs"
+            class="rounded-lg border border-border bg-muted/30 p-4 flex flex-col gap-3"
           >
             <div class="font-medium text-foreground text-xs line-clamp-2">
               {{ s.quote.value.title || t("archive.dialog_new_quote_ready") }}
             </div>
             <div
               v-if="s.quote.value.gp_balance"
-              class="text-muted-foreground text-[11px] font-mono"
+              class="text-muted-foreground text-xs font-mono"
             >
               {{
                 t("archive.dialog_new_balance", {
@@ -792,7 +792,7 @@ function getDiagnosticLabel(reason) {
                 </SelectContent>
               </Select>
             </div>
-            <p class="text-[11px] text-amber-600 dark:text-amber-400">
+            <p class="text-xs text-signal-warn">
               {{ t("archive.dialog_new_warning") }}
             </p>
           </div>
@@ -836,7 +836,7 @@ function getDiagnosticLabel(reason) {
               <span class="text-muted-foreground">{{ t("documents.scan_status") }}:</span>
               <Badge
                 :variant="scan.status === 'running' ? 'default' : scan.error ? 'destructive' : 'secondary'"
-                class="font-mono capitalize text-[11px]"
+                class="font-mono capitalize text-xs"
               >
                 <RefreshCw
                   v-if="scan.status === 'running'"
@@ -889,7 +889,7 @@ function getDiagnosticLabel(reason) {
               <div
                 v-for="([reason, count]) in Object.entries(scan.link_diagnostics)"
                 :key="reason"
-                class="flex items-center justify-between rounded-md bg-background px-2.5 py-1.5 font-mono text-[11px] border border-border/40 shadow-2xs"
+                class="flex items-center justify-between rounded-md bg-background px-3 py-2 font-mono text-xs border border-border/60"
               >
                 <span class="text-muted-foreground truncate mr-2" :title="reason">
                   {{ getDiagnosticLabel(reason) }}
@@ -908,7 +908,7 @@ function getDiagnosticLabel(reason) {
           <!-- 时间信息 -->
           <div
             v-if="scan.started_at || scan.completed_at"
-            class="flex items-center justify-between text-[11px] text-muted-foreground pt-1"
+            class="flex items-center justify-between text-xs text-muted-foreground pt-1"
           >
             <span v-if="scan.started_at">
               {{ t("documents.scan_started_at") }}: {{ new Date(scan.started_at * 1000).toLocaleTimeString() }}

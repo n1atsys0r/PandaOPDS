@@ -820,8 +820,8 @@ function onDetailCategory(cat) {
     <div class="heading">
       <div>
         <small>{{ t("subscription.header") }}</small>
-        <h1>{{ t("subscription.title") }}</h1>
-        <p>{{ t("subscription.description") }}</p>
+        <h1 class="text-2xl font-semibold text-foreground">{{ t("subscription.title") }}</h1>
+        <p class="text-sm text-muted-foreground mt-1">{{ t("subscription.description") }}</p>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
         <Button
@@ -889,7 +889,7 @@ function onDetailCategory(cat) {
       >
         <!-- Single Consolidated Toolbar (Luma Theme Aligned) -->
         <div
-          class="p-3 rounded-2xl border border-border/60 bg-card shadow-xs flex flex-wrap items-center justify-between gap-3"
+          class="p-3 rounded-xl border border-border bg-card flex flex-wrap items-center justify-between gap-3"
         >
           <!-- Left: Compact Sidebar Toggle (when unpinned) + Active Subscription Dropdown + View Switcher -->
           <div class="flex items-center gap-2 flex-wrap">
@@ -951,7 +951,7 @@ function onDetailCategory(cat) {
                     />
                     <Badge
                       variant="secondary"
-                      class="h-4.5 px-1.5 text-[10px] font-mono font-normal"
+                      class="h-5 px-2 text-xs font-mono tabular-nums font-normal"
                     >
                       {{ allBadgeText }}
                     </Badge>
@@ -997,7 +997,7 @@ function onDetailCategory(cat) {
                     </span>
                     <span
                       v-if="!sub.enabled"
-                      class="size-1.5 rounded-full bg-muted-foreground/50 shrink-0"
+                      class="size-2 rounded-full bg-muted-foreground/50 shrink-0"
                     />
                   </div>
 
@@ -1010,12 +1010,12 @@ function onDetailCategory(cat) {
                     </span>
                     <span
                       v-else-if="sub.last_error"
-                      class="size-1.5 rounded-full bg-destructive shrink-0"
+                      class="size-2 rounded-full bg-signal-error shrink-0"
                       :title="sub.last_error"
                     />
                     <span
                       v-else-if="sub.last_run_at"
-                      class="text-[11px] text-muted-foreground/70 shrink-0"
+                      class="text-xs text-muted-foreground/70 shrink-0"
                       :title="sub.last_run_at"
                     >
                       {{ formatRelativeTime(sub.last_run_at, currentLocale) }}
@@ -1165,12 +1165,12 @@ function onDetailCategory(cat) {
           <!-- Section 1: Today -->
           <section class="space-y-3">
             <div class="flex items-center gap-2">
-              <h2 class="text-sm font-semibold tracking-tight text-foreground">
+              <h2 class="text-sm font-medium text-foreground">
                 {{ t("subscription.timeline_today") }}
               </h2>
               <Badge
                 variant="secondary"
-                class="h-5 px-2 text-[11px] font-mono font-normal"
+                class="h-5 px-2 text-xs font-mono tabular-nums font-normal"
               >
                 {{ timelineGroups.today.length }}
               </Badge>
@@ -1204,7 +1204,7 @@ function onDetailCategory(cat) {
                   @click.stop="toggleItem(item)"
                 >
                   <div
-                    class="size-6 rounded-full border-2 flex items-center justify-center shadow-md transition-colors"
+                    class="size-6 rounded-full border-2 flex items-center justify-center transition-colors"
                     :class="
                       selectedItems.has(itemKey(item))
                         ? 'bg-primary border-primary text-primary-foreground'
@@ -1228,12 +1228,12 @@ function onDetailCategory(cat) {
           <!-- Section 2: Earlier -->
           <section v-if="timelineGroups.earlier.length" class="space-y-3">
             <div class="flex items-center gap-2">
-              <h2 class="text-sm font-semibold tracking-tight text-muted-foreground">
+              <h2 class="text-sm font-medium text-muted-foreground">
                 {{ t("subscription.timeline_earlier") }}
               </h2>
               <Badge
                 variant="outline"
-                class="h-5 px-2 text-[11px] font-mono font-normal text-muted-foreground"
+                class="h-5 px-2 text-xs font-mono tabular-nums font-normal text-muted-foreground"
               >
                 {{ timelineGroups.earlier.length }}
               </Badge>
@@ -1266,7 +1266,7 @@ function onDetailCategory(cat) {
                   @click.stop="toggleItem(item)"
                 >
                   <div
-                    class="size-6 rounded-full border-2 flex items-center justify-center shadow-md transition-colors"
+                    class="size-6 rounded-full border-2 flex items-center justify-center transition-colors"
                     :class="
                       selectedItems.has(itemKey(item))
                         ? 'bg-primary border-primary text-primary-foreground'
@@ -1348,11 +1348,11 @@ function onDetailCategory(cat) {
         class="fixed bottom-4 sm:bottom-6 inset-x-3 sm:inset-x-6 z-50 pointer-events-none flex justify-center select-none"
       >
         <div
-          class="pointer-events-auto flex items-center gap-2 sm:gap-3 rounded-full border border-border/70 bg-background/85 px-3 sm:px-4 py-1.5 text-foreground backdrop-blur-xl shadow-xl ring-1 ring-black/5 dark:ring-white/10"
+          class="pointer-events-auto flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-2 text-foreground shadow-lg"
           @click.stop
         >
           <!-- Left: Page Select Checkbox + Selected Count Badge -->
-          <div class="flex items-center gap-2 pl-1 sm:pl-1.5">
+          <div class="flex items-center gap-2">
             <label
               class="flex items-center gap-2 text-xs font-medium cursor-pointer select-none text-foreground hover:text-primary transition-colors"
             >
@@ -1366,20 +1366,20 @@ function onDetailCategory(cat) {
             </label>
             <Badge
               variant="secondary"
-              class="h-5 px-2 text-[11px] font-mono font-medium rounded-full"
+              class="h-5 px-2 text-xs font-mono tabular-nums font-medium rounded-md"
             >
               {{ t("subscription.selected_count", { count: selectedItems.size }) }}
             </Badge>
           </div>
 
           <!-- Divider -->
-          <div class="h-4 w-px bg-border/60 shrink-0 mx-0.5" />
+          <div class="h-4 w-px bg-border shrink-0" />
 
           <!-- Right: Batch Download Button + Exit Button -->
-          <div class="flex items-center gap-1.5 sm:gap-2">
+          <div class="flex items-center gap-2">
             <Button
               size="sm"
-              class="h-7.5 text-xs gap-1.5 rounded-full px-3 shadow-xs cursor-pointer"
+              class="h-8 text-xs gap-1.5 rounded-md px-3 cursor-pointer"
               :disabled="!selectedItems.size"
               @click="openBatchDownloadModal"
             >
@@ -1392,7 +1392,7 @@ function onDetailCategory(cat) {
             <Button
               variant="ghost"
               size="icon"
-              class="size-7.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/70 cursor-pointer shrink-0"
+              class="size-8 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer shrink-0"
               :title="t('subscription.exit_select')"
               :aria-label="t('subscription.exit_select')"
               @click="exitSelectMode"
@@ -1566,7 +1566,7 @@ function onDetailCategory(cat) {
                   :key="grp.group"
                 >
                   <SelectLabel
-                    class="text-[11px] font-semibold text-muted-foreground uppercase px-2 py-1.5"
+                    class="text-xs font-medium text-muted-foreground px-2 py-1.5"
                   >
                     {{ t(grp.group) }}
                   </SelectLabel>
@@ -1629,7 +1629,7 @@ function onDetailCategory(cat) {
               <label class="text-xs font-semibold cursor-pointer select-none" for="add-show-in-all">
                 {{ t("subscription.show_in_all") }}
               </label>
-              <p class="text-[11px] text-muted-foreground leading-relaxed">
+              <p class="text-xs text-muted-foreground leading-relaxed">
                 {{ t("subscription.show_in_all_desc") }}
               </p>
             </div>
@@ -1712,7 +1712,7 @@ function onDetailCategory(cat) {
                   :key="grp.group"
                 >
                   <SelectLabel
-                    class="text-[11px] font-semibold text-muted-foreground uppercase px-2 py-1.5"
+                    class="text-xs font-medium text-muted-foreground px-2 py-1.5"
                   >
                     {{ t(grp.group) }}
                   </SelectLabel>
@@ -1760,7 +1760,7 @@ function onDetailCategory(cat) {
               <label class="text-xs font-semibold cursor-pointer select-none" for="settings-show-in-all">
                 {{ t("subscription.show_in_all") }}
               </label>
-              <p class="text-[11px] text-muted-foreground leading-relaxed">
+              <p class="text-xs text-muted-foreground leading-relaxed">
                 {{ t("subscription.show_in_all_desc") }}
               </p>
             </div>
@@ -1870,11 +1870,11 @@ function onDetailCategory(cat) {
                 </span>
                 <span
                   v-if="!sub.enabled"
-                  class="size-1.5 rounded-full bg-muted-foreground/50 shrink-0"
+                  class="size-2 rounded-full bg-muted-foreground/50 shrink-0"
                 />
                 <span
                   v-if="sub.auto_download"
-                  class="text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded font-medium shrink-0"
+                  class="text-xs text-signal-ok bg-signal-ok/10 px-1.5 py-0.5 rounded font-medium shrink-0"
                 >
                   {{ t("subscription.local_archive") }}
                 </span>

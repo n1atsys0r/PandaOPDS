@@ -642,8 +642,12 @@ async function handleImportFileChange(event) {
     <div class="heading">
       <div>
         <small>{{ t("home_editor.header_small") }}</small>
-        <h1>{{ t("home_editor.title") }}</h1>
-        <p>{{ t("home_editor.desc") }}</p>
+        <h1 class="text-2xl font-semibold text-foreground">
+          {{ t("home_editor.title") }}
+        </h1>
+        <p class="text-sm text-muted-foreground mt-1">
+          {{ t("home_editor.desc") }}
+        </p>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
         <input
@@ -785,18 +789,18 @@ async function handleImportFileChange(event) {
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- ================= LEFT INTERNAL SIDEBAR: 页面列表 ================= -->
         <div class="lg:col-span-4 xl:col-span-3 flex flex-col gap-3">
-          <Card class="panel">
+          <Card class="panel border-border">
             <CardHeader
               class="p-4 pb-3 flex flex-row items-center justify-between gap-2 border-b border-border/60"
             >
               <div class="flex items-center gap-2">
-                <PanelsTopLeft class="size-4 text-primary" />
-                <span class="font-semibold text-sm">{{
+                <PanelsTopLeft class="size-4 text-muted-foreground" />
+                <span class="font-medium text-sm">{{
                   t("home_editor.page_list_title")
                 }}</span>
                 <Badge
                   variant="secondary"
-                  class="h-5 px-1.5 text-[11px] font-mono font-normal"
+                  class="h-5 px-2 text-xs font-mono tabular-nums font-normal"
                 >
                   {{ s.pages.value.length }}
                 </Badge>
@@ -813,22 +817,29 @@ async function handleImportFileChange(event) {
             <CardContent class="p-2 flex flex-col gap-1">
               <!-- Pinned Global Navigation item -->
               <div
-                class="group relative flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl cursor-pointer transition-colors text-xs select-none border border-transparent"
+                class="group relative flex items-center justify-between gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] text-xs select-none border"
                 :class="
                   s.activePageId.value === '__global_nav__'
-                    ? 'bg-primary/10 border-primary/20 text-primary font-medium shadow-xs'
-                    : 'hover:bg-muted/60 text-muted-foreground hover:text-foreground'
+                    ? 'bg-accent border-border text-foreground font-medium'
+                    : 'border-transparent hover:bg-muted/60 text-muted-foreground hover:text-foreground'
                 "
                 @click="s.selectActivePage('__global_nav__')"
               >
                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                  <Compass class="size-4 shrink-0 text-primary" />
+                  <Compass
+                    class="size-4 shrink-0"
+                    :class="
+                      s.activePageId.value === '__global_nav__'
+                        ? 'text-foreground'
+                        : 'text-muted-foreground'
+                    "
+                  />
                   <div class="min-w-0 flex-1">
                     <div class="truncate text-sm font-medium leading-tight">
                       {{ t("home_editor.global_nav_title") }}
                     </div>
                     <div class="flex items-center gap-1.5 mt-0.5">
-                      <span class="text-[10px] text-muted-foreground/80">
+                      <span class="text-xs text-muted-foreground">
                         {{ t("home_editor.global_nav_desc") }}
                       </span>
                     </div>
@@ -836,7 +847,7 @@ async function handleImportFileChange(event) {
                 </div>
                 <Badge
                   variant="secondary"
-                  class="h-5 px-1.5 text-[10px] font-mono font-normal"
+                  class="h-5 px-2 text-xs font-mono tabular-nums font-normal"
                 >
                   {{ (s.navigation.value || []).length }}
                 </Badge>
@@ -844,23 +855,31 @@ async function handleImportFileChange(event) {
 
               <!-- Pinned Custom Search Facets item -->
               <div
-                class="group relative flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl cursor-pointer transition-colors text-xs select-none border border-transparent"
+                class="group relative flex items-center justify-between gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] text-xs select-none border"
                 :class="
                   s.activePageId.value === '__search_facets__' ||
                   s.activePageId.value === '__facet_sets__'
-                    ? 'bg-primary/10 border-primary/20 text-primary font-medium shadow-xs'
-                    : 'hover:bg-muted/60 text-muted-foreground hover:text-foreground'
+                    ? 'bg-accent border-border text-foreground font-medium'
+                    : 'border-transparent hover:bg-muted/60 text-muted-foreground hover:text-foreground'
                 "
                 @click="s.selectActivePage('__search_facets__')"
               >
                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                  <Filter class="size-4 shrink-0 text-primary" />
+                  <Filter
+                    class="size-4 shrink-0"
+                    :class="
+                      s.activePageId.value === '__search_facets__' ||
+                      s.activePageId.value === '__facet_sets__'
+                        ? 'text-foreground'
+                        : 'text-muted-foreground'
+                    "
+                  />
                   <div class="min-w-0 flex-1">
                     <div class="truncate text-sm font-medium leading-tight">
                       {{ t("home_editor.custom_search_title") }}
                     </div>
                     <div class="flex items-center gap-1.5 mt-0.5">
-                      <span class="text-[10px] text-muted-foreground/80">
+                      <span class="text-xs text-muted-foreground">
                         {{ t("home_editor.custom_search_capsules") }}
                       </span>
                     </div>
@@ -868,7 +887,7 @@ async function handleImportFileChange(event) {
                 </div>
                 <Badge
                   variant="secondary"
-                  class="h-5 px-1.5 text-[10px] font-mono font-normal"
+                  class="h-5 px-2 text-xs font-mono tabular-nums font-normal"
                 >
                   {{ (s.searchFacets.value || []).length }}
                 </Badge>
@@ -879,18 +898,23 @@ async function handleImportFileChange(event) {
               <div
                 v-for="page in s.pages.value"
                 :key="page.id"
-                class="group relative flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl cursor-pointer transition-colors text-xs select-none"
+                class="group relative flex items-center justify-between gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] text-xs select-none border"
                 :class="
                   page.id === s.activePageId.value
-                    ? 'bg-accent text-accent-foreground font-medium shadow-xs'
-                    : 'hover:bg-muted/60 text-muted-foreground hover:text-foreground'
+                    ? 'bg-accent border-border text-foreground font-medium'
+                    : 'border-transparent hover:bg-muted/60 text-muted-foreground hover:text-foreground'
                 "
                 @click="s.selectActivePage(page.id)"
               >
                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
                   <Home
                     v-if="page.id === 'home'"
-                    class="size-4 shrink-0 text-primary"
+                    class="size-4 shrink-0"
+                    :class="
+                      page.id === s.activePageId.value
+                        ? 'text-foreground'
+                        : 'text-muted-foreground'
+                    "
                   />
                   <PanelsTopLeft
                     v-else
@@ -900,22 +924,18 @@ async function handleImportFileChange(event) {
                     <div class="truncate text-sm font-medium leading-tight">
                       {{ getPageDisplayTitle(page) }}
                     </div>
-                    <div class="flex items-center gap-1.5 mt-0.5">
-                      <span
-                        class="font-mono text-[10px] text-muted-foreground/80"
-                      >
+                    <div class="flex items-center gap-2 mt-0.5">
+                      <span class="font-mono text-xs text-muted-foreground">
                         {{ page.id === "home" ? "/" : "/page/" + page.id }}
                       </span>
-                      <Badge
-                        variant="outline"
-                        class="text-[9px] px-1 py-0 h-3.5 font-normal"
-                      >
+                      <span class="text-xs text-muted-foreground/70">
+                        ·
                         {{
                           page.mode === "publications"
                             ? t("home_editor.mode_publications")
                             : t("home_editor.mode_sections")
                         }}
-                      </Badge>
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -964,7 +984,7 @@ async function handleImportFileChange(event) {
                   <Compass class="size-5 text-primary shrink-0" />
                   <div>
                     <div class="flex items-center gap-2">
-                      <h2 class="text-lg font-bold tracking-tight">
+                      <h2 class="text-lg font-medium text-foreground">
                         {{ t("home_editor.global_nav_title") }}
                       </h2>
                       <Badge variant="secondary" class="font-mono text-xs">
@@ -1005,7 +1025,7 @@ async function handleImportFileChange(event) {
                   <div
                     v-for="(nav, i) in s.navigation.value"
                     :key="'gnav-' + i"
-                    class="home-item-card rounded-xl border border-border bg-card transition-[border-color,box-shadow] duration-150 overflow-hidden shadow-xs hover:border-border/80"
+                    class="home-item-card rounded-lg border border-border bg-card transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden hover:border-border/80"
                     :class="{
                       'ring-1 ring-primary/20 border-primary/30':
                         isExpanded(nav),
@@ -1018,7 +1038,7 @@ async function handleImportFileChange(event) {
                     >
                       <div class="flex items-center gap-2.5 min-w-0 flex-1">
                         <span
-                          class="size-5 rounded text-[11px] font-mono font-medium flex items-center justify-center shrink-0 bg-muted text-muted-foreground"
+                          class="size-5 rounded text-xs font-mono font-medium flex items-center justify-center shrink-0 bg-muted text-muted-foreground"
                         >
                           {{ i + 1 }}
                         </span>
@@ -1036,7 +1056,7 @@ async function handleImportFileChange(event) {
                         >
                           <Badge
                             variant="outline"
-                            class="text-[10px] px-1.5 py-0 h-4.5 font-normal text-muted-foreground border-border/80"
+                            class="text-xs px-1.5 py-0 h-5 font-normal text-muted-foreground border-border/80"
                           >
                             {{
                               nav.type === "page"
@@ -1047,7 +1067,7 @@ async function handleImportFileChange(event) {
                             }}
                           </Badge>
                           <code
-                            class="text-[11px] font-mono bg-muted/80 text-muted-foreground px-1.5 py-0.5 rounded truncate max-w-[160px] sm:max-w-[220px]"
+                            class="text-xs font-mono bg-muted/80 text-muted-foreground px-1.5 py-0.5 rounded truncate max-w-[160px] sm:max-w-[220px]"
                           >
                             {{
                               nav.type === "page"
@@ -1129,7 +1149,7 @@ async function handleImportFileChange(event) {
                           </label>
                           <select
                             v-model="nav.type"
-                            class="home-select w-full h-8 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2.5 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring"
+                            class="home-select w-full h-8 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2.5 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                             @change="handleNavTypeChange(nav)"
                           >
                             <option value="preset">
@@ -1163,7 +1183,7 @@ async function handleImportFileChange(event) {
                           <select
                             v-if="nav.type === 'page'"
                             v-model="nav.query"
-                            class="home-select w-full h-8 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2.5 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
+                            class="home-select w-full h-8 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2.5 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
                             @change="s.homeDirty.value = true"
                           >
                             <option
@@ -1181,7 +1201,7 @@ async function handleImportFileChange(event) {
                           <select
                             v-else-if="nav.type === 'preset'"
                             v-model="nav.query"
-                            class="home-select w-full h-8 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2.5 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
+                            class="home-select w-full h-8 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2.5 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
                             @change="s.homeDirty.value = true"
                           >
                             <option v-if="!nav.query" value="" disabled>
@@ -1288,7 +1308,7 @@ async function handleImportFileChange(event) {
                   <p class="text-xs font-medium text-foreground">
                     {{ t("home_editor.empty_global_nav_title") }}
                   </p>
-                  <p class="text-[11px] text-muted-foreground mt-1 max-w-sm">
+                  <p class="text-xs text-muted-foreground mt-1 max-w-sm">
                     {{ t("home_editor.empty_global_nav_desc") }}
                   </p>
                   <Button
@@ -1322,7 +1342,7 @@ async function handleImportFileChange(event) {
                   <SlidersHorizontal class="size-5 text-primary shrink-0" />
                   <div>
                     <div class="flex items-center gap-2">
-                      <h2 class="text-lg font-bold tracking-tight">
+                      <h2 class="text-lg font-medium text-foreground">
                         {{ t("home_editor.custom_search_title") }}
                       </h2>
                       <Badge variant="secondary" class="font-mono text-xs">
@@ -1386,7 +1406,7 @@ async function handleImportFileChange(event) {
                   <div
                     v-for="(fItem, fIdx) in s.searchFacets.value"
                     :key="'sf-' + fIdx"
-                    class="home-item-card rounded-xl border border-border bg-card transition-[border-color,box-shadow] duration-150 overflow-hidden shadow-xs hover:border-border/80"
+                    class="home-item-card rounded-lg border border-border bg-card transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden hover:border-border/80"
                     :class="{
                       'ring-1 ring-primary/20 border-primary/30':
                         isExpanded(fItem),
@@ -1399,7 +1419,7 @@ async function handleImportFileChange(event) {
                     >
                       <div class="flex items-center gap-2.5 flex-1 min-w-0">
                         <span
-                          class="size-5 rounded text-[11px] font-mono font-medium flex items-center justify-center shrink-0 bg-muted text-muted-foreground"
+                          class="size-5 rounded text-xs font-mono font-medium flex items-center justify-center shrink-0 bg-muted text-muted-foreground"
                         >
                           {{ fIdx + 1 }}
                         </span>
@@ -1419,7 +1439,7 @@ async function handleImportFileChange(event) {
                           <Badge
                             v-if="fItem.rating > 0"
                             variant="outline"
-                            class="text-[10px] px-1 py-0 h-4.5 text-amber-500 border-amber-500/30 font-normal"
+                            class="text-xs px-1.5 py-0 h-5 text-signal-warn border-signal-warn/30 font-normal"
                           >
                             ★ {{ fItem.rating }}+
                           </Badge>
@@ -1428,7 +1448,7 @@ async function handleImportFileChange(event) {
                               fItem.categories && fItem.categories.length > 0
                             "
                             variant="outline"
-                            class="text-[10px] px-1.5 py-0 h-4.5 text-primary border-primary/30 font-normal"
+                            class="text-xs px-1.5 py-0 h-5 text-primary border-primary/30 font-normal"
                           >
                             {{
                               fItem.categories.length === 1
@@ -1441,13 +1461,13 @@ async function handleImportFileChange(event) {
                           <Badge
                             v-if="fItem.expunged"
                             variant="outline"
-                            class="text-[10px] px-1.5 py-0 h-4.5 text-destructive border-destructive/30 font-normal"
+                            class="text-xs px-1.5 py-0 h-5 text-destructive border-destructive/30 font-normal"
                           >
                             Expunged
                           </Badge>
                           <code
                             v-if="fItem.query"
-                            class="text-[10px] font-mono bg-muted text-muted-foreground px-1.5 py-0.5 rounded truncate max-w-[140px]"
+                            class="text-xs font-mono bg-muted text-muted-foreground px-1.5 py-0.5 rounded truncate max-w-[140px]"
                           >
                             {{ fItem.query }}
                           </code>
@@ -1523,7 +1543,7 @@ async function handleImportFileChange(event) {
                           </span>
                           <button
                             type="button"
-                            class="text-[11px] text-primary hover:underline cursor-pointer"
+                            class="text-xs text-primary hover:underline cursor-pointer"
                             @click="
                               hasSelectedCategories(fItem)
                                 ? clearAllCategories(fItem)
@@ -1542,14 +1562,14 @@ async function handleImportFileChange(event) {
                             v-for="cat in EH_CATEGORIES"
                             :key="cat.name"
                             type="button"
-                            class="h-6 px-2.5 text-[11px] font-medium rounded-full border transition-all cursor-pointer"
+                            class="h-6 px-2.5 text-xs font-medium rounded-md border transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
                             :class="
                               isCatSelected(fItem, cat.name)
                                 ? [
                                     cat.bg,
                                     cat.text,
                                     cat.border,
-                                    'shadow-xs font-semibold',
+                                    'border-border font-medium',
                                   ]
                                 : 'bg-muted/40 border-border/80 text-muted-foreground hover:border-foreground/40'
                             "
@@ -1570,7 +1590,7 @@ async function handleImportFileChange(event) {
                           </label>
                           <select
                             v-model.number="fItem.rating"
-                            class="home-select w-full h-8 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2.5 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring"
+                            class="home-select w-full h-8 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2.5 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                             @change="s.homeDirty.value = true"
                           >
                             <option :value="0">
@@ -1693,7 +1713,7 @@ async function handleImportFileChange(event) {
                   <PanelsTopLeft v-else class="size-5 text-primary shrink-0" />
                   <div>
                     <div class="flex items-center gap-2">
-                      <h2 class="text-lg font-bold tracking-tight">
+                      <h2 class="text-lg font-medium text-foreground">
                         {{ getPageDisplayTitle(activePage) }}
                       </h2>
                       <Badge variant="secondary" class="font-mono text-xs">
@@ -1734,7 +1754,7 @@ async function handleImportFileChange(event) {
                     <div class="flex items-center gap-2">
                       <Layers class="size-4 text-primary shrink-0" />
                       <h3
-                        class="text-base font-semibold tracking-tight whitespace-nowrap"
+                        class="text-sm font-medium whitespace-nowrap"
                       >
                         {{ t("home_editor.content_layout") }}
                       </h3>
@@ -1748,19 +1768,19 @@ async function handleImportFileChange(event) {
                   <ToggleGroup
                     type="single"
                     :model-value="currentPageMode"
-                    class="bg-muted/60 p-1 border border-border/60 rounded-full shrink-0 gap-1"
+                    class="bg-muted/60 p-1 border border-border rounded-lg shrink-0 gap-1"
                     @update:model-value="(val) => val && s.selectHomeMode(val)"
                   >
                     <ToggleGroupItem
                       value="publications"
-                      class="px-3 py-1.5 text-xs font-medium rounded-full gap-1.5 border border-transparent data-[state=on]:border-border/60 data-[state=on]:shadow-xs"
+                      class="px-3 py-1.5 text-xs font-medium rounded-md gap-1.5 border border-transparent data-[state=on]:border-border"
                     >
                       <BookOpen class="size-3.5" />
                       <span>{{ t("home_editor.mode_publications_btn") }}</span>
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       value="groups"
-                      class="px-3 py-1.5 text-xs font-medium rounded-full gap-1.5 border border-transparent data-[state=on]:border-border/60 data-[state=on]:shadow-xs"
+                      class="px-3 py-1.5 text-xs font-medium rounded-md gap-1.5 border border-transparent data-[state=on]:border-border"
                     >
                       <Layers class="size-3.5" />
                       <span>{{ t("home_editor.mode_groups_btn") }}</span>
@@ -1784,12 +1804,12 @@ async function handleImportFileChange(event) {
                       >
                       <Badge
                         variant="secondary"
-                        class="h-5 px-1.5 text-[11px] font-mono font-normal"
+                        class="h-5 px-1.5 text-xs font-mono font-normal"
                       >
                         {{ s.layout.value.groups.length }}
                       </Badge>
                       <span
-                        class="text-[11px] text-muted-foreground hidden lg:inline"
+                        class="text-xs text-muted-foreground hidden lg:inline"
                       >
                         {{ t("home_editor.groups_list_desc") }}
                       </span>
@@ -1826,7 +1846,7 @@ async function handleImportFileChange(event) {
                     <div
                       v-for="(item, i) in s.layout.value.groups"
                       :key="'grp-' + i"
-                      class="home-item-card rounded-xl border border-border bg-card transition-[border-color,box-shadow] duration-150 overflow-hidden shadow-xs hover:border-border/80"
+                      class="home-item-card rounded-lg border border-border bg-card transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden hover:border-border/80"
                       :class="{
                         'ring-1 ring-primary/20 border-primary/30':
                           isExpanded(item),
@@ -1839,7 +1859,7 @@ async function handleImportFileChange(event) {
                       >
                         <div class="flex items-center gap-2.5 min-w-0 flex-1">
                           <span
-                            class="size-5 rounded text-[11px] font-mono font-medium flex items-center justify-center shrink-0 bg-muted text-muted-foreground"
+                            class="size-5 rounded text-xs font-mono font-medium flex items-center justify-center shrink-0 bg-muted text-muted-foreground"
                           >
                             {{ i + 1 }}
                           </span>
@@ -1857,7 +1877,7 @@ async function handleImportFileChange(event) {
                           >
                             <Badge
                               variant="outline"
-                              class="text-[10px] px-1.5 py-0 h-4.5 font-normal border-border/80"
+                              class="text-xs px-1.5 py-0 h-5 font-normal border-border/80"
                               :class="
                                 item.kind === 'publication'
                                   ? 'text-primary border-primary/30 bg-primary/5'
@@ -1874,12 +1894,12 @@ async function handleImportFileChange(event) {
                             <template v-if="item.kind === 'publication'">
                               <Badge
                                 variant="secondary"
-                                class="text-[10px] px-1.5 py-0 h-4.5 font-normal text-muted-foreground"
+                                class="text-xs px-1.5 py-0 h-5 font-normal text-muted-foreground"
                               >
                                 {{ countLabel(item) }}
                               </Badge>
                               <code
-                                class="text-[11px] font-mono bg-muted/80 text-muted-foreground px-1.5 py-0.5 rounded truncate max-w-[140px] sm:max-w-[180px]"
+                                class="text-xs font-mono bg-muted/80 text-muted-foreground px-1.5 py-0.5 rounded truncate max-w-[140px] sm:max-w-[180px]"
                               >
                                 {{ item.query || t("home_editor.not_set") }}
                               </code>
@@ -1887,7 +1907,7 @@ async function handleImportFileChange(event) {
                             <template v-else>
                               <Badge
                                 variant="secondary"
-                                class="text-[10px] px-1.5 py-0 h-4.5 font-normal text-muted-foreground font-mono"
+                                class="text-xs px-1.5 py-0 h-5 font-normal text-muted-foreground font-mono"
                               >
                                 {{
                                   t("home_editor.n_subnavs", {
@@ -1990,7 +2010,7 @@ async function handleImportFileChange(event) {
                             >
                             <select
                               v-model="item.type"
-                              class="home-select w-full h-8 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2.5 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring"
+                              class="home-select w-full h-8 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2.5 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                               @change="handleTypeChange(item)"
                             >
                               <option value="preset">
@@ -2015,7 +2035,7 @@ async function handleImportFileChange(event) {
                             <select
                               v-if="item.type === 'preset'"
                               v-model="item.query"
-                              class="home-select w-full h-8 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2.5 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
+                              class="home-select w-full h-8 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2.5 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
                               @change="s.homeDirty.value = true"
                             >
                               <option v-if="!item.query" value="" disabled>
@@ -2133,7 +2153,7 @@ async function handleImportFileChange(event) {
                               >
                               <select
                                 v-model="item.kind"
-                                class="home-select w-full h-8 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2.5 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring"
+                                class="home-select w-full h-8 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2.5 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                                 @change="handleGroupKindChange(item)"
                               >
                                 <option value="navigation">
@@ -2162,7 +2182,7 @@ async function handleImportFileChange(event) {
                                 </span>
                                 <Badge
                                   variant="secondary"
-                                  class="h-4.5 px-1.5 text-[10px] font-mono font-normal"
+                                  class="h-5 px-1.5 text-xs font-mono font-normal"
                                 >
                                   {{ (item.items || []).length }}
                                 </Badge>
@@ -2189,7 +2209,7 @@ async function handleImportFileChange(event) {
                                 class="flex flex-col sm:flex-row sm:items-center gap-2 p-2 rounded-xl border border-border bg-card/80 text-xs"
                               >
                                 <span
-                                  class="size-4.5 rounded text-[10px] font-mono font-medium flex items-center justify-center shrink-0 bg-muted text-muted-foreground self-start sm:self-center"
+                                  class="size-5 rounded text-xs font-mono font-medium flex items-center justify-center shrink-0 bg-muted text-muted-foreground self-start sm:self-center"
                                 >
                                   {{ subIdx + 1 }}
                                 </span>
@@ -2198,7 +2218,7 @@ async function handleImportFileChange(event) {
                                 <div class="w-full sm:w-28 shrink-0">
                                   <select
                                     v-model="subItem.type"
-                                    class="home-select w-full h-7 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring"
+                                    class="home-select w-full h-7 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                                     @change="handleNavTypeChange(subItem)"
                                   >
                                     <option value="preset">
@@ -2228,7 +2248,7 @@ async function handleImportFileChange(event) {
                                   <select
                                     v-if="subItem.type === 'page'"
                                     v-model="subItem.query"
-                                    class="home-select w-full h-7 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
+                                    class="home-select w-full h-7 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
                                     @change="s.homeDirty.value = true"
                                   >
                                     <option
@@ -2246,7 +2266,7 @@ async function handleImportFileChange(event) {
                                   <select
                                     v-else-if="subItem.type === 'preset'"
                                     v-model="subItem.query"
-                                    class="home-select w-full h-7 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
+                                    class="home-select w-full h-7 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
                                     @change="s.homeDirty.value = true"
                                   >
                                     <option
@@ -2396,7 +2416,7 @@ async function handleImportFileChange(event) {
 
                             <div
                               v-else
-                              class="text-center py-3 text-[11px] text-muted-foreground/70"
+                              class="text-center py-3 text-xs text-muted-foreground/70"
                             >
                               {{ t("home_editor.empty_nav_items_desc") }}
                             </div>
@@ -2415,7 +2435,7 @@ async function handleImportFileChange(event) {
                     <p class="text-xs font-medium text-foreground">
                       {{ t("home_editor.empty_groups_title") }}
                     </p>
-                    <p class="text-[11px] text-muted-foreground mt-1 max-w-sm">
+                    <p class="text-xs text-muted-foreground mt-1 max-w-sm">
                       {{ t("home_editor.empty_groups_desc") }}
                     </p>
                     <div class="flex items-center gap-2 mt-3.5">
@@ -2458,14 +2478,14 @@ async function handleImportFileChange(event) {
                         <Badge
                           v-if="s.layout.value.publication"
                           variant="secondary"
-                          class="h-5 px-1.5 text-[11px] font-normal"
+                          class="h-5 px-1.5 text-xs font-normal"
                         >
                           {{ t("home_editor.configured") }}
                         </Badge>
                         <Badge
                           v-else
                           variant="outline"
-                          class="h-5 px-1.5 text-[11px] font-normal text-muted-foreground"
+                          class="h-5 px-1.5 text-xs font-normal text-muted-foreground"
                         >
                           {{ t("home_editor.pure_nav_mode") }}
                         </Badge>
@@ -2486,7 +2506,7 @@ async function handleImportFileChange(event) {
                     <!-- Publication Item Card -->
                     <div
                       v-if="s.layout.value.publication"
-                      class="home-item-card rounded-xl border border-border bg-card overflow-hidden shadow-xs"
+                      class="home-item-card rounded-lg border border-border bg-card overflow-hidden"
                     >
                       <div
                         class="home-item-bar flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer select-none transition-colors hover:bg-muted/30"
@@ -2508,7 +2528,7 @@ async function handleImportFileChange(event) {
                           >
                             <Badge
                               variant="outline"
-                              class="text-[10px] px-1.5 py-0 h-4.5 font-normal text-muted-foreground border-border/80"
+                              class="text-xs px-1.5 py-0 h-5 font-normal text-muted-foreground border-border/80"
                             >
                               {{
                                 s.layout.value.publication.type === "search"
@@ -2517,7 +2537,7 @@ async function handleImportFileChange(event) {
                               }}
                             </Badge>
                             <code
-                              class="text-[11px] font-mono bg-muted/80 text-muted-foreground px-1.5 py-0.5 rounded truncate max-w-[140px] sm:max-w-[180px]"
+                              class="text-xs font-mono bg-muted/80 text-muted-foreground px-1.5 py-0.5 rounded truncate max-w-[140px] sm:max-w-[180px]"
                             >
                               {{
                                 s.layout.value.publication.query ||
@@ -2526,7 +2546,7 @@ async function handleImportFileChange(event) {
                             </code>
                             <Badge
                               variant="secondary"
-                              class="text-[10px] px-1.5 py-0 h-4.5 font-normal text-muted-foreground"
+                              class="text-xs px-1.5 py-0 h-5 font-normal text-muted-foreground"
                             >
                               {{ countLabel(s.layout.value.publication) }}
                             </Badge>
@@ -2604,7 +2624,7 @@ async function handleImportFileChange(event) {
                             >
                             <select
                               v-model="s.layout.value.publication.type"
-                              class="home-select w-full h-8 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2.5 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring"
+                              class="home-select w-full h-8 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2.5 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring"
                               @change="
                                 handleTypeChange(s.layout.value.publication)
                               "
@@ -2636,7 +2656,7 @@ async function handleImportFileChange(event) {
                                 s.layout.value.publication.type === 'preset'
                               "
                               v-model="s.layout.value.publication.query"
-                              class="home-select w-full h-8 text-xs rounded-xl border border-input bg-background dark:bg-input/30 px-2.5 text-foreground shadow-xs outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
+                              class="home-select w-full h-8 text-xs rounded-md border border-input bg-background dark:bg-input/30 px-2.5 text-foreground outline-none focus:border-ring focus:ring-1 focus:ring-ring font-mono"
                               @change="s.homeDirty.value = true"
                             >
                               <option
@@ -2764,7 +2784,7 @@ async function handleImportFileChange(event) {
                             <span class="text-xs font-semibold text-foreground">
                               {{ t("home_editor.custom_search_title") }}
                             </span>
-                            <span class="text-[11px] text-muted-foreground">
+                            <span class="text-xs text-muted-foreground">
                               {{ t("home_editor.page_search_facets_hint") }}
                             </span>
                           </div>
@@ -2791,7 +2811,7 @@ async function handleImportFileChange(event) {
                           {{ t("home_editor.pure_nav_title") }}
                         </span>
                         <span
-                          class="text-[11px] text-muted-foreground block mt-0.5"
+                          class="text-xs text-muted-foreground block mt-0.5"
                         >
                           {{ t("home_editor.pure_nav_desc") }}
                         </span>
@@ -2859,7 +2879,7 @@ async function handleImportFileChange(event) {
               <label class="text-xs font-medium text-foreground">
                 {{ t("home_editor.page_id_label") }}
               </label>
-              <span class="text-[10px] text-muted-foreground font-mono">
+              <span class="text-xs text-muted-foreground font-mono">
                 /page/{{ addPageForm.id || "slug" }}
               </span>
             </div>
@@ -2878,18 +2898,18 @@ async function handleImportFileChange(event) {
             <ToggleGroup
               type="single"
               v-model="addPageForm.mode"
-              class="w-full grid grid-cols-2 bg-muted/60 p-1 border border-border/60 rounded-full gap-1"
+              class="w-full grid grid-cols-2 bg-muted/60 p-1 border border-border rounded-lg gap-1"
             >
               <ToggleGroupItem
                 value="publications"
-                class="w-full py-1.5 text-xs font-medium rounded-full gap-1.5 border border-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:border-border/60 data-[state=on]:shadow-xs"
+                class="w-full py-1.5 text-xs font-medium rounded-md gap-1.5 border border-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:border-border"
               >
                 <BookOpen class="size-3.5" />
                 <span>{{ t("home_editor.mode_publications") }}</span>
               </ToggleGroupItem>
               <ToggleGroupItem
                 value="groups"
-                class="w-full py-1.5 text-xs font-medium rounded-full gap-1.5 border border-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:border-border/60 data-[state=on]:shadow-xs"
+                class="w-full py-1.5 text-xs font-medium rounded-md gap-1.5 border border-transparent data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:border-border"
               >
                 <Layers class="size-3.5" />
                 <span>{{ t("home_editor.mode_sections") }}</span>
@@ -2947,7 +2967,7 @@ async function handleImportFileChange(event) {
               <label class="text-xs font-medium text-foreground">
                 {{ t("home_editor.page_id_label") }}
               </label>
-              <span class="text-[10px] text-muted-foreground font-mono">
+              <span class="text-xs text-muted-foreground font-mono">
                 /page/{{ editPageForm.id }}
               </span>
             </div>

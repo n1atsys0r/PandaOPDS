@@ -2400,7 +2400,7 @@ onUnmounted(() => {
         >
           <ArrowLeft class="size-4" />
         </Button>
-        <h2 class="text-xl font-bold tracking-tight text-foreground truncate">
+        <h2 class="text-xl font-semibold text-foreground truncate">
           {{ activeRoute ? activeRoute.title : t("explore.title") }}
         </h2>
       </div>
@@ -2521,17 +2521,17 @@ onUnmounted(() => {
     >
       <div
         v-if="globalNavItems.length"
-        class="inline-flex items-center gap-1 p-1 rounded-full bg-muted/70 border border-border/40 text-muted-foreground shrink-0 select-none"
+        class="inline-flex items-center gap-1 p-1 rounded-lg bg-muted/60 border border-border text-muted-foreground shrink-0 select-none"
       >
         <button
           v-for="nav in globalNavItems"
           :key="nav.href"
           type="button"
-          class="group inline-flex items-center gap-1.5 h-8 px-3.5 text-xs sm:text-sm font-medium rounded-full transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.98]"
+          class="group inline-flex items-center gap-1.5 h-8 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.98]"
           :class="
             isNavActive(nav)
-              ? 'bg-background text-foreground shadow-xs font-semibold'
-              : 'text-muted-foreground hover:text-foreground hover:bg-background/40'
+              ? 'bg-background text-foreground border border-border'
+              : 'text-muted-foreground hover:text-foreground hover:bg-background/40 border border-transparent'
           "
           @click="drillDown(nav)"
         >
@@ -2544,25 +2544,25 @@ onUnmounted(() => {
                 : 'text-muted-foreground group-hover:text-foreground'
             "
           />
-          <span class="tracking-tight">
+          <span>
             {{ nav.title }}
           </span>
         </button>
       </div>
       <div
         v-else
-        class="inline-flex items-center gap-1 p-1 rounded-full bg-muted/40 border border-border/40 shrink-0"
+        class="inline-flex items-center gap-1 p-1 rounded-lg bg-muted/40 border border-border shrink-0"
       >
         <div
           v-for="i in 5"
           :key="i"
-          class="h-8 w-24 bg-muted/80 rounded-full animate-pulse"
+          class="h-8 w-24 bg-muted/80 rounded-md"
         />
       </div>
     </nav>
 
     <!-- Loading Skeleton -->
-    <div v-if="loading && !catalog" class="space-y-6 animate-pulse">
+    <div v-if="loading && !catalog" class="space-y-6">
       <div v-for="i in 2" :key="i" class="space-y-3">
         <div class="h-6 w-36 bg-muted rounded" />
         <div class="flex gap-4 overflow-hidden">
@@ -2588,7 +2588,7 @@ onUnmounted(() => {
               v-for="link in grp.links"
               :key="link.title || link.href"
               type="button"
-              class="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 text-xs font-medium rounded-full transition-all duration-150 shrink-0 cursor-pointer select-none active:scale-[0.98]"
+              class="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] shrink-0 cursor-pointer select-none active:scale-[0.98]"
               :class="
                 link.isActive
                   ? 'bg-muted text-foreground font-medium border border-transparent'
@@ -2603,7 +2603,7 @@ onUnmounted(() => {
                 :style="getFavcatDiamondStyle(link.favcatId)"
                 aria-hidden="true"
               />
-              <span class="tracking-tight whitespace-nowrap">
+              <span class="whitespace-nowrap">
                 {{
                   link.title.toLowerCase() === "all"
                     ? t("common.all")
@@ -2619,7 +2619,7 @@ onUnmounted(() => {
       <template v-for="group in homeGroups" :key="group.id">
         <!-- Navigation Group (Subtle Tags) -->
         <div v-if="group.type === 'navigation'" class="space-y-2.5">
-          <h3 class="text-base font-semibold tracking-tight text-foreground">
+          <h3 class="text-base font-medium text-foreground">
             {{ group.title }}
           </h3>
           <nav
@@ -2630,10 +2630,10 @@ onUnmounted(() => {
               v-for="nav in group.items"
               :key="nav.href"
               type="button"
-              class="group inline-flex items-center gap-2 h-8 px-3.5 text-xs sm:text-sm font-medium rounded-full border border-border/50 bg-muted/40 hover:bg-muted/80 hover:border-border/70 text-muted-foreground hover:text-foreground transition-all duration-150 active:scale-[0.98] cursor-pointer select-none"
+              class="group inline-flex items-center gap-2 h-8 px-3 text-xs sm:text-sm font-medium rounded-md border border-border bg-muted/40 hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] cursor-pointer select-none"
               @click="drillDown(nav)"
             >
-              <span class="tracking-tight">
+              <span>
                 {{ nav.title }}
               </span>
               <ChevronRight
@@ -2666,7 +2666,7 @@ onUnmounted(() => {
             "
           >
             <h3
-              class="text-base font-semibold tracking-tight text-foreground inline-flex items-center gap-1.5 transition-colors group-hover/shelf-header:text-primary"
+              class="text-base font-medium text-foreground inline-flex items-center gap-1.5 transition-colors group-hover/shelf-header:text-primary"
             >
               <span>{{ group.title }}</span>
               <ChevronRight
@@ -2697,7 +2697,7 @@ onUnmounted(() => {
                   shelfHoverState[group.id]
                 "
                 type="button"
-                class="absolute left-1 sm:left-2 top-[calc(50%-14px)] -translate-y-1/2 z-20 w-7 sm:w-8 h-12 sm:h-14 rounded-full bg-background/85 dark:bg-background/80 hover:bg-background text-foreground/80 hover:text-foreground backdrop-blur-md border border-border/70 shadow-lg flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none"
+                class="absolute left-1 sm:left-2 top-[calc(50%-14px)] -translate-y-1/2 z-20 w-8 h-12 rounded-lg bg-card/95 hover:bg-muted text-foreground/80 hover:text-foreground border border-border shadow-md flex items-center justify-center cursor-pointer transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none"
                 :title="t('explore.scroll_left')"
                 :aria-label="t('explore.scroll_left')"
                 @click.stop="scrollShelf(group.id, -1)"
@@ -2720,7 +2720,7 @@ onUnmounted(() => {
               >
                 <!-- Card Cover -->
                 <div
-                  class="relative aspect-[1/1.414] w-full overflow-hidden rounded-lg border bg-muted shadow-sm transition-shadow group-hover:shadow-md"
+                  class="relative aspect-[1/1.414] w-full overflow-hidden rounded-lg border border-border bg-muted transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:border-foreground/30"
                 >
                   <CoverImage :src="pub.coverUrl" :alt="pub.title" />
 
@@ -2732,7 +2732,7 @@ onUnmounted(() => {
                   <!-- Top Left: Category Badge -->
                   <div
                     v-if="pub.category"
-                    class="absolute top-1.5 left-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded text-white shadow-sm"
+                    class="absolute top-2 left-2 px-1.5 py-0.5 text-xs font-medium rounded-sm text-white leading-none"
                     :style="{ backgroundColor: getCategoryColor(pub.category) }"
                   >
                     {{ pub.category }}
@@ -2745,7 +2745,7 @@ onUnmounted(() => {
                   >
                     <Badge
                       :variant="getPubBadge(pub).variant"
-                      class="text-[10px] px-1.5 py-0 font-medium"
+                      class="text-xs px-1.5 py-0 h-5 font-medium"
                     >
                       {{ getPubBadge(pub).label }}
                     </Badge>
@@ -2753,7 +2753,7 @@ onUnmounted(() => {
 
                   <!-- Bottom info -->
                   <div
-                    class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between text-[11px] text-white/90 font-medium"
+                    class="absolute bottom-2 left-2 right-2 flex items-center justify-between text-xs text-white/90 font-medium tabular-nums"
                   >
                     <div class="flex items-center gap-0.5 shrink-0">
                       <Star class="size-3 fill-amber-400 text-amber-400" />
@@ -2761,7 +2761,7 @@ onUnmounted(() => {
                     </div>
                     <span
                       v-if="pub.language || pub.pageCount > 0"
-                      class="truncate ml-1.5 text-right drop-shadow-xs"
+                      class="truncate ml-2 text-right"
                       :title="
                         pub.language && pub.pageCount > 0
                           ? `${pub.language} · ${pub.pageCount}P`
@@ -2808,7 +2808,7 @@ onUnmounted(() => {
                   shelfHoverState[group.id]
                 "
                 type="button"
-                class="absolute right-1 sm:right-2 top-[calc(50%-14px)] -translate-y-1/2 z-20 w-7 sm:w-8 h-12 sm:h-14 rounded-full bg-background/85 dark:bg-background/80 hover:bg-background text-foreground/80 hover:text-foreground backdrop-blur-md border border-border/70 shadow-lg flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none"
+                class="absolute right-1 sm:right-2 top-[calc(50%-14px)] -translate-y-1/2 z-20 w-8 h-12 rounded-lg bg-card/95 hover:bg-muted text-foreground/80 hover:text-foreground border border-border shadow-md flex items-center justify-center cursor-pointer transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none"
                 :title="t('explore.scroll_right')"
                 :aria-label="t('explore.scroll_right')"
                 @click.stop="scrollShelf(group.id, 1)"
@@ -2825,7 +2825,7 @@ onUnmounted(() => {
     <div v-else :class="routeFacets.length ? 'space-y-5 -mt-1' : 'space-y-6'">
       <div
         v-if="!routeFeed && routeLoading"
-        class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 animate-pulse"
+        class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
       >
         <div
           v-for="i in 12"
@@ -2847,7 +2847,7 @@ onUnmounted(() => {
                 v-for="link in grp.links"
                 :key="link.title || link.href"
                 type="button"
-                class="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 text-xs font-medium rounded-full transition-all duration-150 shrink-0 cursor-pointer select-none active:scale-[0.98]"
+                class="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] shrink-0 cursor-pointer select-none active:scale-[0.98]"
                 :class="
                   link.isActive
                     ? 'bg-muted text-foreground font-medium border border-transparent'
@@ -2862,7 +2862,7 @@ onUnmounted(() => {
                   :style="getFavcatDiamondStyle(link.favcatId)"
                   aria-hidden="true"
                 />
-                <span class="tracking-tight whitespace-nowrap">
+                <span class="whitespace-nowrap">
                   {{
                     link.title.toLowerCase() === "all"
                       ? t("common.all")
@@ -2877,7 +2877,7 @@ onUnmounted(() => {
         <!-- Shelves and Navigation groups -->
         <div
           v-if="routeLoading"
-          class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 animate-pulse"
+          class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
         >
           <div
             v-for="i in 12"
@@ -2890,7 +2890,7 @@ onUnmounted(() => {
             <!-- Navigation Group (Subtle Tags) -->
             <div v-if="group.type === 'navigation'" class="space-y-2.5">
               <h3
-                class="text-base font-semibold tracking-tight text-foreground"
+                class="text-base font-medium text-foreground"
               >
                 {{ group.title }}
               </h3>
@@ -2902,10 +2902,10 @@ onUnmounted(() => {
                   v-for="nav in group.items"
                   :key="nav.href"
                   type="button"
-                  class="group inline-flex items-center gap-2 h-8 px-3.5 text-xs sm:text-sm font-medium rounded-full border border-border/50 bg-muted/40 hover:bg-muted/80 hover:border-border/70 text-muted-foreground hover:text-foreground transition-all duration-150 active:scale-[0.98] cursor-pointer select-none"
+                  class="group inline-flex items-center gap-2 h-8 px-3 text-xs sm:text-sm font-medium rounded-md border border-border bg-muted/40 hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] cursor-pointer select-none"
                   @click="drillDown(nav)"
                 >
-                  <span class="tracking-tight">
+                  <span>
                     {{ nav.title }}
                   </span>
                   <ChevronRight
@@ -2938,7 +2938,7 @@ onUnmounted(() => {
                 "
               >
                 <h3
-                  class="text-base font-semibold tracking-tight text-foreground inline-flex items-center gap-1.5 transition-colors group-hover/shelf-header:text-primary"
+                  class="text-base font-medium text-foreground inline-flex items-center gap-1.5 transition-colors group-hover/shelf-header:text-primary"
                 >
                   <span>{{ group.title }}</span>
                   <ChevronRight
@@ -2969,7 +2969,7 @@ onUnmounted(() => {
                       shelfHoverState[group.id]
                     "
                     type="button"
-                    class="absolute left-1 sm:left-2 top-[calc(50%-14px)] -translate-y-1/2 z-20 w-7 sm:w-8 h-12 sm:h-14 rounded-full bg-background/85 dark:bg-background/80 hover:bg-background text-foreground/80 hover:text-foreground backdrop-blur-md border border-border/70 shadow-lg flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none"
+                    class="absolute left-1 sm:left-2 top-[calc(50%-14px)] -translate-y-1/2 z-20 w-8 h-12 rounded-lg bg-card/95 hover:bg-muted text-foreground/80 hover:text-foreground border border-border shadow-md flex items-center justify-center cursor-pointer transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none"
                     :title="t('explore.scroll_left')"
                     :aria-label="t('explore.scroll_left')"
                     @click.stop="scrollShelf(group.id, -1)"
@@ -2992,7 +2992,7 @@ onUnmounted(() => {
                   >
                     <!-- Card Cover -->
                     <div
-                      class="relative aspect-[1/1.414] w-full overflow-hidden rounded-lg border bg-muted shadow-sm transition-shadow group-hover:shadow-md"
+                      class="relative aspect-[1/1.414] w-full overflow-hidden rounded-lg border border-border bg-muted transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:border-foreground/30"
                     >
                       <CoverImage :src="pub.coverUrl" :alt="pub.title" />
 
@@ -3004,7 +3004,7 @@ onUnmounted(() => {
                       <!-- Top Left: Category Badge -->
                       <div
                         v-if="pub.category"
-                        class="absolute top-1.5 left-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded text-white shadow-sm"
+                        class="absolute top-2 left-2 px-1.5 py-0.5 text-xs font-medium rounded-sm text-white leading-none"
                         :style="{
                           backgroundColor: getCategoryColor(pub.category),
                         }"
@@ -3019,7 +3019,7 @@ onUnmounted(() => {
                       >
                         <Badge
                           :variant="getPubBadge(pub).variant"
-                          class="text-[10px] px-1.5 py-0 font-medium"
+                          class="text-xs px-1.5 py-0 h-5 font-medium"
                         >
                           {{ getPubBadge(pub).label }}
                         </Badge>
@@ -3027,7 +3027,7 @@ onUnmounted(() => {
 
                       <!-- Bottom info -->
                       <div
-                        class="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between text-[11px] text-white/90 font-medium"
+                        class="absolute bottom-2 left-2 right-2 flex items-center justify-between text-xs text-white/90 font-medium tabular-nums"
                       >
                         <div class="flex items-center gap-0.5 shrink-0">
                           <Star class="size-3 fill-amber-400 text-amber-400" />
@@ -3035,7 +3035,7 @@ onUnmounted(() => {
                         </div>
                         <span
                           v-if="pub.language || pub.pageCount > 0"
-                          class="truncate ml-1.5 text-right drop-shadow-xs"
+                          class="truncate ml-2 text-right"
                           :title="
                             pub.language && pub.pageCount > 0
                               ? `${pub.language} · ${pub.pageCount}P`
@@ -3082,7 +3082,7 @@ onUnmounted(() => {
                       shelfHoverState[group.id]
                     "
                     type="button"
-                    class="absolute right-1 sm:right-2 top-[calc(50%-14px)] -translate-y-1/2 z-20 w-7 sm:w-8 h-12 sm:h-14 rounded-full bg-background/85 dark:bg-background/80 hover:bg-background text-foreground/80 hover:text-foreground backdrop-blur-md border border-border/70 shadow-lg flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none"
+                    class="absolute right-1 sm:right-2 top-[calc(50%-14px)] -translate-y-1/2 z-20 w-8 h-12 rounded-lg bg-card/95 hover:bg-muted text-foreground/80 hover:text-foreground border border-border shadow-md flex items-center justify-center cursor-pointer transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none"
                     :title="t('explore.scroll_right')"
                     :aria-label="t('explore.scroll_right')"
                     @click.stop="scrollShelf(group.id, 1)"
@@ -3109,7 +3109,7 @@ onUnmounted(() => {
                 v-for="link in grp.links"
                 :key="link.title || link.href"
                 type="button"
-                class="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 text-xs font-medium rounded-full transition-all duration-150 shrink-0 cursor-pointer select-none active:scale-[0.98]"
+                class="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] shrink-0 cursor-pointer select-none active:scale-[0.98]"
                 :class="
                   link.isActive
                     ? 'bg-muted text-foreground font-medium border border-transparent'
@@ -3124,7 +3124,7 @@ onUnmounted(() => {
                   :style="getFavcatDiamondStyle(link.favcatId)"
                   aria-hidden="true"
                 />
-                <span class="tracking-tight whitespace-nowrap">
+                <span class="whitespace-nowrap">
                   {{
                     link.title.toLowerCase() === "all"
                       ? t("common.all")
@@ -3139,7 +3139,7 @@ onUnmounted(() => {
         <!-- Publications Grid / In-Place Loading Skeleton / Empty State -->
         <div
           v-if="routeLoading"
-          class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 animate-pulse"
+          class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
         >
           <div
             v-for="i in 12"
@@ -3256,7 +3256,7 @@ onUnmounted(() => {
         v-if="activeRoute && showBackToTop"
         variant="secondary"
         size="icon"
-        class="fixed bottom-6 right-6 z-30 size-10 rounded-full shadow-lg border border-border/70 backdrop-blur-md bg-background/80 hover:bg-accent hover:border-border text-foreground transition-transform active:scale-90"
+        class="fixed bottom-6 right-6 z-30 size-10 rounded-lg shadow-md border border-border bg-card hover:bg-muted text-foreground transition-colors duration-150 active:scale-[0.98]"
         :title="t('explore.back_to_top')"
         :aria-label="t('explore.back_to_top')"
         @click="scrollToTop"

@@ -64,19 +64,19 @@ function iconForSub(sub) {
 </script>
 
 <template>
-  <div class="panel flex flex-col gap-0 border border-border/60 rounded-2xl bg-card shadow-xs">
+  <div class="panel flex flex-col gap-0 border border-border rounded-xl bg-card">
     <!-- Header -->
     <div
       class="p-4 pb-3 flex flex-row items-center justify-between gap-2 border-b border-border/60"
     >
       <div class="flex items-center gap-2 min-w-0">
-        <BookmarkCheck class="size-4 text-primary shrink-0" />
-        <span class="font-semibold text-sm truncate">{{
+        <BookmarkCheck class="size-4 text-muted-foreground shrink-0" />
+        <span class="font-medium text-sm truncate">{{
           t("subscription.list_title")
         }}</span>
         <Badge
           variant="secondary"
-          class="h-5 px-1.5 text-[11px] font-mono font-normal shrink-0"
+          class="h-5 px-2 text-xs font-mono tabular-nums font-normal shrink-0"
         >
           {{ subscriptions.length }}
         </Badge>
@@ -87,7 +87,7 @@ function iconForSub(sub) {
         v-if="isPinned"
         variant="ghost"
         size="icon-xs"
-        class="size-7 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 rounded-lg"
+        class="size-7 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 rounded-md"
         :title="t('subscription.unpin_sidebar')"
         @click="emit('toggle-pin')"
       >
@@ -100,16 +100,19 @@ function iconForSub(sub) {
       <!-- Pinned All Subscriptions Item (Single-line) -->
       <div
         v-if="subscriptions.length > 1"
-        class="group relative flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl cursor-pointer transition-colors select-none border border-transparent"
+        class="group relative flex items-center justify-between gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] select-none border"
         :class="
           selectedId === 'all'
-            ? 'bg-primary/10 border-primary/20 text-primary font-medium shadow-xs'
-            : 'hover:bg-muted/60 text-muted-foreground hover:text-foreground'
+            ? 'bg-accent border-border text-foreground font-medium'
+            : 'border-transparent hover:bg-muted/60 text-muted-foreground hover:text-foreground'
         "
         @click="emit('select', 'all')"
       >
         <div class="flex items-center gap-2.5 min-w-0 flex-1">
-          <Layers class="size-4 shrink-0 text-primary" />
+          <Layers
+            class="size-4 shrink-0"
+            :class="selectedId === 'all' ? 'text-foreground' : 'text-muted-foreground'"
+          />
           <span class="truncate text-sm font-medium">
             {{ t("subscription.all_subscriptions") }}
           </span>
@@ -118,11 +121,11 @@ function iconForSub(sub) {
         <div class="flex items-center gap-1.5 shrink-0">
           <RefreshCw
             v-if="subscriptions.some((x) => !x.exclude_from_all && x.running)"
-            class="size-3.5 shrink-0 text-primary animate-spin"
+            class="size-3.5 shrink-0 text-muted-foreground animate-spin"
           />
           <Badge
             variant="secondary"
-            class="h-4.5 px-1.5 text-[10px] font-mono font-normal"
+            class="h-5 px-2 text-xs font-mono tabular-nums font-normal"
           >
             {{ allBadgeText }}
           </Badge>
@@ -142,11 +145,11 @@ function iconForSub(sub) {
       <div
         v-for="sub in subscriptions"
         :key="sub.id"
-        class="group relative flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl cursor-pointer transition-colors select-none border border-transparent"
+        class="group relative flex items-center justify-between gap-2 px-3 py-2 rounded-lg cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] select-none border"
         :class="
           selectedId === sub.id
-            ? 'bg-primary/10 border-primary/20 text-primary font-medium shadow-xs'
-            : 'hover:bg-muted/60 text-muted-foreground hover:text-foreground'
+            ? 'bg-accent border-border text-foreground font-medium'
+            : 'border-transparent hover:bg-muted/60 text-muted-foreground hover:text-foreground'
         "
         @click="emit('select', sub.id)"
       >
@@ -154,13 +157,7 @@ function iconForSub(sub) {
           <component
             :is="iconForSub(sub)"
             class="size-4 shrink-0"
-            :class="
-              sub.query?.preset?.startsWith('favorites')
-                ? 'text-primary'
-                : sub.source === 'preset'
-                  ? 'text-amber-500'
-                  : 'text-blue-500'
-            "
+            :class="selectedId === sub.id ? 'text-foreground' : 'text-muted-foreground'"
           />
 
           <!-- Single-line Subscription Name & Disabled Indicator -->
@@ -170,7 +167,7 @@ function iconForSub(sub) {
             </span>
             <span
               v-if="!sub.enabled"
-              class="size-1.5 rounded-full bg-muted-foreground/50 shrink-0"
+              class="size-2 rounded-full bg-muted-foreground/50 shrink-0"
             />
           </div>
         </div>
@@ -179,14 +176,14 @@ function iconForSub(sub) {
         <div class="flex items-center gap-1 shrink-0">
           <span
             v-if="sub.running"
-            class="text-primary flex items-center shrink-0"
+            class="text-muted-foreground flex items-center shrink-0"
             :title="t('subscription.running')"
           >
             <RefreshCw class="size-3 animate-spin" />
           </span>
           <span
             v-else-if="sub.last_error"
-            class="size-1.5 rounded-full bg-destructive shrink-0"
+            class="size-2 rounded-full bg-signal-error shrink-0"
             :title="sub.last_error"
           />
           <span

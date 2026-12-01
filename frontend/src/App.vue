@@ -79,13 +79,10 @@ import {
   PlusIcon as Plus,
   XIcon as X,
   ServerIcon as Server,
-  DatabaseIcon as Database,
   ActivityIcon as Activity,
   SearchIcon as Search,
   CircleCheckIcon as CircleCheck,
   CircleAlertIcon as CircleAlert,
-  HardDriveIcon as HardDrive,
-  GlobeIcon as Globe,
   ArrowUpRightIcon as ArrowUpRight,
   LogOutIcon as LogOut,
   TagIcon as Tag,
@@ -93,7 +90,6 @@ import {
   ChevronDownIcon as ChevronDown,
   LanguagesIcon as Languages,
   CheckIcon as Check,
-  ZapIcon as Zap,
 } from "@lucide/vue";
 import { useApp } from "./state.js";
 import { t, currentLocale, setLocale } from "./i18n.js";
@@ -426,13 +422,13 @@ async function handleQuoteArchive(a) {
           class="flex items-center gap-2.5 overflow-hidden group-data-[collapsible=icon]:justify-center"
         >
           <div
-            class="size-8 shrink-0 rounded-lg bg-foreground text-background flex items-center justify-center font-bold text-sm shadow-xs select-none"
+            class="size-8 shrink-0 rounded-md bg-foreground text-background flex items-center justify-center font-semibold text-sm select-none"
             title="PandaOPDS"
           >
             P
           </div>
           <span
-            class="font-bold text-base tracking-tight text-foreground select-none truncate group-data-[collapsible=icon]:hidden"
+            class="font-semibold text-base text-foreground select-none truncate group-data-[collapsible=icon]:hidden"
           >
             PandaOPDS
           </span>
@@ -620,7 +616,7 @@ async function handleQuoteArchive(a) {
         <template v-if="s.page.value === 'dashboard'">
           <div class="heading">
             <div>
-              <h1 class="text-2xl font-bold tracking-tight text-foreground">
+              <h1 class="text-2xl font-semibold text-foreground">
                 {{ t("dashboard.title") }}
               </h1>
               <p class="text-sm text-muted-foreground mt-1">
@@ -629,30 +625,24 @@ async function handleQuoteArchive(a) {
             </div>
           </div>
 
-          <div class="metrics">
-            <Card class="shadow-xs hover:shadow-sm transition-shadow">
-              <CardHeader
-                class="flex flex-row items-center justify-between pb-2 space-y-0"
-              >
-                <CardTitle
-                  class="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-                  >{{ t("dashboard.upstream_site") }}</CardTitle
-                >
-                <CardAction
-                  ><Globe class="size-4 text-muted-foreground"
-                /></CardAction>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <Card class="border-border">
+              <CardHeader class="pb-2 space-y-0">
+                <CardTitle class="text-xs font-medium text-muted-foreground">{{
+                  t("dashboard.upstream_site")
+                }}</CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent class="space-y-2">
                 <div
-                  class="text-2xl font-bold tracking-tight text-foreground capitalize"
+                  class="text-2xl font-medium text-foreground capitalize truncate"
                 >
                   {{ s.status.value?.site?.site || "—" }}
                 </div>
                 <div
-                  class="flex items-center gap-1.5 mt-1.5 text-xs text-muted-foreground"
+                  class="flex items-center gap-2 text-xs text-muted-foreground"
                 >
                   <span
-                    class="inline-block size-1.5 rounded-full bg-emerald-500"
+                    class="inline-block size-2 shrink-0 rounded-full bg-signal-ok"
                   ></span>
                   <span class="truncate font-mono">{{
                     s.status.value?.site?.host || "e-hentai.org"
@@ -661,36 +651,17 @@ async function handleQuoteArchive(a) {
               </CardContent>
             </Card>
 
-            <Card class="shadow-xs hover:shadow-sm transition-shadow">
+            <Card class="border-border">
               <CardHeader
                 class="flex flex-row items-center justify-between pb-2 space-y-0"
               >
-                <CardTitle
-                  class="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-                  >{{ t("dashboard.memory_cache") }}</CardTitle
-                >
-                <CardAction
-                  ><Database class="size-4 text-muted-foreground"
-                /></CardAction>
-              </CardHeader>
-              <CardContent>
-                <div class="flex items-baseline justify-between">
-                  <div
-                    class="text-2xl font-bold tracking-tight font-mono text-foreground"
-                  >
-                    {{ s.status.value?.memory_cache?.size ?? 0 }}
-                    <span class="text-xs font-normal text-muted-foreground"
-                      >/
-                      {{
-                        s.status.value?.memory_cache?.max_entries ?? 2000
-                      }}</span
-                    >
-                  </div>
-                  <span
-                    class="text-xs font-medium text-muted-foreground font-mono"
-                  >
-                    {{
-                      s.status.value?.memory_cache?.max_entries
+                <CardTitle class="text-xs font-medium text-muted-foreground">{{
+                  t("dashboard.memory_cache")
+                }}</CardTitle>
+                <span class="text-xs font-mono tabular-nums text-muted-foreground">
+                  {{
+                    t("dashboard.used_percent", {
+                      percent: s.status.value?.memory_cache?.max_entries
                         ? Math.round(
                             (Number(s.status.value?.memory_cache?.size || 0) /
                               Number(
@@ -698,22 +669,25 @@ async function handleQuoteArchive(a) {
                               )) *
                               100,
                           )
-                        : 0
-                    }}%
-                  </span>
-                </div>
+                        : 0,
+                    })
+                  }}
+                </span>
+              </CardHeader>
+              <CardContent class="space-y-2">
                 <div
-                  class="w-full bg-muted rounded-full h-1.5 mt-2.5 overflow-hidden"
+                  class="text-2xl font-medium font-mono tabular-nums text-foreground truncate"
                 >
-                  <div
-                    class="bg-foreground h-full rounded-full transition-all duration-300"
-                    :style="{
-                      width: `${Math.min(100, s.status.value?.memory_cache?.max_entries ? Math.round((Number(s.status.value?.memory_cache?.size || 0) / Number(s.status.value?.memory_cache?.max_entries)) * 100) : 0)}%`,
-                    }"
-                  ></div>
+                  {{ s.status.value?.memory_cache?.size ?? 0 }}
+                  <span class="text-xs font-normal text-muted-foreground"
+                    >/
+                    {{
+                      s.status.value?.memory_cache?.max_entries ?? 2000
+                    }}</span
+                  >
                 </div>
                 <div
-                  class="flex items-center justify-between mt-2 text-xs text-muted-foreground font-mono"
+                  class="flex items-center justify-between text-xs text-muted-foreground font-mono tabular-nums"
                 >
                   <span>{{
                     t("dashboard.hits", {
@@ -729,42 +703,34 @@ async function handleQuoteArchive(a) {
               </CardContent>
             </Card>
 
-            <Card class="shadow-xs hover:shadow-sm transition-shadow">
+            <Card class="border-border">
               <CardHeader
                 class="flex flex-row items-center justify-between pb-2 space-y-0"
               >
-                <CardTitle
-                  class="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-                  >{{ t("dashboard.disk_cache") }}</CardTitle
+                <CardTitle class="text-xs font-medium text-muted-foreground">{{
+                  t("dashboard.disk_cache")
+                }}</CardTitle>
+                <Button
+                  v-if="s.status.value?.disk_cache?.enabled"
+                  variant="ghost"
+                  size="xs"
+                  class="h-6 px-2 text-xs text-muted-foreground hover:text-foreground -my-1"
+                  @click="s.askClearCache"
+                  :title="t('dashboard.clear_cache_title')"
                 >
-                <CardAction
-                  ><HardDrive class="size-4 text-muted-foreground"
-                /></CardAction>
+                  <Trash2 class="size-3.5 mr-1" />{{ t("dashboard.clear_btn") }}
+                </Button>
               </CardHeader>
-              <CardContent>
-                <div class="flex items-baseline justify-between">
-                  <div
-                    class="text-2xl font-bold tracking-tight text-foreground"
-                  >
-                    {{
-                      s.status.value?.disk_cache?.enabled
-                        ? t("dashboard.enabled")
-                        : t("dashboard.disabled")
-                    }}
-                  </div>
-                  <Button
-                    v-if="s.status.value?.disk_cache?.enabled"
-                    variant="ghost"
-                    size="xs"
-                    class="h-6 px-1.5 text-xs text-muted-foreground hover:text-foreground"
-                    @click="s.askClearCache"
-                    :title="t('dashboard.clear_cache_title')"
-                  >
-                    <Trash2 class="size-3 mr-1" />{{ t("dashboard.clear_btn") }}
-                  </Button>
+              <CardContent class="space-y-2">
+                <div class="text-2xl font-medium text-foreground truncate">
+                  {{
+                    s.status.value?.disk_cache?.enabled
+                      ? t("dashboard.enabled")
+                      : t("dashboard.disabled")
+                  }}
                 </div>
                 <div
-                  class="flex items-center justify-between mt-1.5 text-xs text-muted-foreground font-mono"
+                  class="flex items-center justify-between text-xs text-muted-foreground font-mono tabular-nums"
                 >
                   <span>{{
                     t("dashboard.cache_entries_count", {
@@ -778,54 +744,26 @@ async function handleQuoteArchive(a) {
               </CardContent>
             </Card>
 
-            <Card class="shadow-xs hover:shadow-sm transition-shadow">
-              <CardHeader
-                class="flex flex-row items-center justify-between pb-2 space-y-0"
-              >
-                <CardTitle
-                  class="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-                  >{{ t("dashboard.cache_hit_rate") }}</CardTitle
-                >
-                <CardAction
-                  ><Zap class="size-4 text-muted-foreground"
-                /></CardAction>
+            <Card class="border-border">
+              <CardHeader class="pb-2 space-y-0">
+                <CardTitle class="text-xs font-medium text-muted-foreground">{{
+                  t("dashboard.cache_hit_rate")
+                }}</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div class="flex items-baseline justify-between">
-                  <div
-                    class="text-2xl font-bold tracking-tight font-mono text-foreground"
-                  >
-                    {{
-                      Number(s.status.value?.cache_stats?.hits || 0) +
-                        Number(s.status.value?.cache_stats?.misses || 0) >
-                      0
-                        ? `${s.status.value?.cache_stats?.hit_rate ?? 0}%`
-                        : "—"
-                    }}
-                  </div>
-                  <span
-                    v-if="
-                      Number(s.status.value?.cache_stats?.hits || 0) +
-                        Number(s.status.value?.cache_stats?.misses || 0) >
-                      0
-                    "
-                    class="text-xs font-medium text-emerald-600 dark:text-emerald-400 font-mono"
-                  >
-                    {{ s.status.value?.cache_stats?.hit_rate ?? 0 }}%
-                  </span>
-                </div>
+              <CardContent class="space-y-2">
                 <div
-                  class="w-full bg-muted rounded-full h-1.5 mt-2.5 overflow-hidden"
+                  class="text-2xl font-medium font-mono tabular-nums text-foreground"
                 >
-                  <div
-                    class="bg-emerald-500 h-full rounded-full transition-all duration-300"
-                    :style="{
-                      width: `${Math.min(100, Math.max(0, Number(s.status.value?.cache_stats?.hit_rate || 0)))}%`,
-                    }"
-                  ></div>
+                  {{
+                    Number(s.status.value?.cache_stats?.hits || 0) +
+                      Number(s.status.value?.cache_stats?.misses || 0) >
+                    0
+                      ? `${s.status.value?.cache_stats?.hit_rate ?? 0}%`
+                      : "—"
+                  }}
                 </div>
                 <div
-                  class="flex items-center justify-between mt-2 text-xs text-muted-foreground font-mono"
+                  class="flex items-center justify-between text-xs text-muted-foreground font-mono tabular-nums"
                 >
                   <span>{{
                     t("dashboard.hits", {
@@ -842,34 +780,36 @@ async function handleQuoteArchive(a) {
             </Card>
           </div>
 
-          <IncidentTracker class="mb-5" />
+          <IncidentTracker class="mb-6" />
 
-          <div class="columns">
-            <Card class="shadow-xs">
-              <CardHeader class="border-b border-border/50 pb-3">
-                <CardTitle class="text-base font-semibold text-foreground">{{
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card class="border-border">
+              <CardHeader class="border-b border-border/60 pb-3">
+                <CardTitle class="text-sm font-medium text-foreground">{{
                   t("dashboard.runtime_details")
                 }}</CardTitle>
                 <CardDescription class="text-xs text-muted-foreground">{{
                   t("dashboard.runtime_desc")
                 }}</CardDescription>
               </CardHeader>
-              <CardContent class="pt-2">
-                <div class="divide-y divide-border/50 text-sm">
-                  <div class="flex items-center justify-between py-2.5">
+              <CardContent class="pt-1">
+                <div class="divide-y divide-border/60 text-sm">
+                  <div class="flex items-center justify-between py-3">
                     <span class="text-muted-foreground text-xs font-medium">{{
                       t("dashboard.version")
                     }}</span>
-                    <Badge variant="secondary" class="font-mono text-xs">
+                    <span
+                      class="font-mono tabular-nums text-xs text-foreground bg-muted px-2 py-0.5 rounded-md"
+                    >
                       v{{ s.status.value?.app?.version || "—" }}
-                    </Badge>
+                    </span>
                   </div>
-                  <div class="flex items-center justify-between py-2.5">
+                  <div class="flex items-center justify-between py-3 gap-4">
                     <span class="text-muted-foreground text-xs font-medium">{{
                       t("dashboard.external_url")
                     }}</span>
                     <span
-                      class="font-mono text-xs text-foreground truncate max-w-[240px]"
+                      class="font-mono text-xs text-foreground truncate max-w-60"
                     >
                       {{
                         s.status.value?.site?.public_base_url ||
@@ -877,7 +817,7 @@ async function handleQuoteArchive(a) {
                       }}
                     </span>
                   </div>
-                  <div class="flex items-center justify-between py-2.5">
+                  <div class="flex items-center justify-between py-3">
                     <span class="text-muted-foreground text-xs font-medium">{{
                       t("dashboard.ipb_status")
                     }}</span>
@@ -885,7 +825,7 @@ async function handleQuoteArchive(a) {
                       :variant="
                         s.status.value?.site?.has_ipb ? 'outline' : 'secondary'
                       "
-                      class="text-xs"
+                      class="text-xs font-normal"
                     >
                       {{
                         s.status.value?.site?.has_ipb
@@ -894,11 +834,13 @@ async function handleQuoteArchive(a) {
                       }}
                     </Badge>
                   </div>
-                  <div class="flex items-center justify-between py-2.5">
+                  <div class="flex items-center justify-between py-3">
                     <span class="text-muted-foreground text-xs font-medium">{{
                       t("dashboard.max_concurrency")
                     }}</span>
-                    <span class="font-mono text-xs font-medium text-foreground">
+                    <span
+                      class="font-mono tabular-nums text-xs font-medium text-foreground"
+                    >
                       {{
                         s.status.value?.throttle?.max_concurrency != null
                           ? t("dashboard.threads", {
@@ -908,11 +850,13 @@ async function handleQuoteArchive(a) {
                       }}
                     </span>
                   </div>
-                  <div class="flex items-center justify-between py-2.5">
+                  <div class="flex items-center justify-between py-3">
                     <span class="text-muted-foreground text-xs font-medium">{{
                       t("dashboard.html_interval")
                     }}</span>
-                    <span class="font-mono text-xs font-medium text-foreground">
+                    <span
+                      class="font-mono tabular-nums text-xs font-medium text-foreground"
+                    >
                       {{
                         s.status.value?.throttle?.html_interval_seconds != null
                           ? t("dashboard.seconds_unit", {
@@ -925,7 +869,7 @@ async function handleQuoteArchive(a) {
                   </div>
                   <div
                     v-if="s.status.value?.circuit?.state === 'open'"
-                    class="flex items-center justify-between py-2.5 text-destructive"
+                    class="flex items-center justify-between py-3 text-signal-error"
                   >
                     <span class="text-xs font-medium">{{
                       t("dashboard.circuit_reason")
@@ -938,14 +882,13 @@ async function handleQuoteArchive(a) {
               </CardContent>
             </Card>
 
-            <Card class="shadow-xs">
-              <CardHeader class="border-b border-border/50 pb-3">
-                <div class="flex items-center justify-between">
+            <Card class="border-border">
+              <CardHeader class="border-b border-border/60 pb-3">
+                <div class="flex items-center justify-between gap-4">
                   <div>
-                    <CardTitle
-                      class="text-base font-semibold text-foreground"
-                      >{{ t("dashboard.home_layout") }}</CardTitle
-                    >
+                    <CardTitle class="text-sm font-medium text-foreground">{{
+                      t("dashboard.home_layout")
+                    }}</CardTitle>
                     <CardDescription class="text-xs text-muted-foreground">{{
                       t("dashboard.home_layout_desc")
                     }}</CardDescription>
@@ -953,44 +896,48 @@ async function handleQuoteArchive(a) {
                   <Button
                     variant="ghost"
                     size="xs"
-                    class="h-7 text-xs gap-1"
+                    class="h-7 text-xs gap-1 shrink-0"
                     @click="s.route('home', 'replace')"
                   >
                     {{ t("dashboard.enter_editor") }}
-                    <ArrowUpRight :size="12" />
+                    <ArrowUpRight class="size-3.5" />
                   </Button>
                 </div>
               </CardHeader>
-              <CardContent class="pt-2">
-                <div class="divide-y divide-border/50 text-sm">
-                  <div class="flex items-center justify-between py-2.5">
+              <CardContent class="pt-1">
+                <div class="divide-y divide-border/60 text-sm">
+                  <div class="flex items-center justify-between py-3">
                     <span class="text-muted-foreground text-xs font-medium">{{
                       t("dashboard.content_source")
                     }}</span>
-                    <Badge variant="outline" class="font-mono text-xs">
+                    <span
+                      class="font-mono text-xs text-foreground border border-border px-2 py-0.5 rounded-md"
+                    >
                       {{
                         s.status.value?.home?.using_file
                           ? "home.toml"
                           : t("dashboard.builtin_default")
                       }}
-                    </Badge>
+                    </span>
                   </div>
-                  <div class="flex items-center justify-between py-2.5">
+                  <div class="flex items-center justify-between py-3 gap-4">
                     <span class="text-muted-foreground text-xs font-medium">{{
                       t("dashboard.config_path")
                     }}</span>
                     <span
-                      class="font-mono text-xs text-muted-foreground truncate max-w-[260px]"
+                      class="font-mono text-xs text-muted-foreground truncate max-w-64"
                       :title="s.status.value?.home?.path"
                     >
                       {{ s.status.value?.home?.path || "—" }}
                     </span>
                   </div>
-                  <div class="flex items-center justify-between py-2.5">
+                  <div class="flex items-center justify-between py-3">
                     <span class="text-muted-foreground text-xs font-medium">{{
                       t("dashboard.groups_sections")
                     }}</span>
-                    <span class="font-mono text-xs font-medium text-foreground">
+                    <span
+                      class="font-mono tabular-nums text-xs font-medium text-foreground"
+                    >
                       {{
                         t("dashboard.groups_sections_count", {
                           groups: s.status.value?.home?.groups ?? 0,
@@ -999,30 +946,33 @@ async function handleQuoteArchive(a) {
                       }}
                     </span>
                   </div>
-                  <div class="flex items-center justify-between py-2.5">
+                  <div class="flex items-center justify-between py-3">
                     <span class="text-muted-foreground text-xs font-medium">{{
                       t("dashboard.opds_versions")
                     }}</span>
                     <div class="flex items-center gap-1.5">
-                      <Badge variant="secondary" class="text-[10px] font-mono"
-                        >v1.2</Badge
+                      <span
+                        class="text-xs font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded-md"
+                        >v1.2</span
                       >
-                      <Badge variant="secondary" class="text-[10px] font-mono"
-                        >v2.0</Badge
+                      <span
+                        class="text-xs font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded-md"
+                        >v2.0</span
                       >
-                      <Badge variant="secondary" class="text-[10px] font-mono"
-                        >OPDS-PSE</Badge
+                      <span
+                        class="text-xs font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded-md"
+                        >OPDS-PSE</span
                       >
                     </div>
                   </div>
-                  <div class="flex items-center justify-between py-2.5">
+                  <div class="flex items-center justify-between py-3">
                     <span class="text-muted-foreground text-xs font-medium">{{
                       t("dashboard.heartbeat")
                     }}</span>
                     <span
-                      class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                      class="inline-flex items-center gap-2 text-xs text-muted-foreground"
                     >
-                      <span class="size-1.5 rounded-full bg-emerald-500"></span>
+                      <span class="size-2 rounded-full bg-signal-ok"></span>
                       {{ t("dashboard.active") }}
                     </span>
                   </div>
