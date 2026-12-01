@@ -236,3 +236,66 @@ func TestExcludeFromAllLifecycle(t *testing.T) {
 		t.Fatalf("updated2 ExcludeFromAll=%v err=%v", updated2.ExcludeFromAll, err)
 	}
 }
+
+func TestListItemsProgressionAndArchiveViews(t *testing.T) {
+	ctx := context.Background()
+	db, s := testStore(t)
+	c, err := s.Create(ctx, Config{Name: "Timeline", Source: "preset", Query: map[string]any{"preset": "latest"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO subscription_runs(id,subscription_id,started_at,status,revision) VALUES('run-t',?,'2026-12-01T00:00:00Z','running',1)`, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddPage(ctx, c.ID, "run-t", 1, 1, "", false, false, []eh.GalleryListItem{
+		{GID: 101, Token: "aa101", Title: "Unread Book"},
+		{GID: 102, Token: "aa102", Title: "Reading Book"},
+		{GID: 103, Token: "aa103", Title: "Completed Book"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Mark 101 as inspected to verify view=unread ignores inspected and uses progression
+	inspected := true
+	if err := s.MarkItems(ctx, []string{c.ID}, 101, "aa101", &inspected, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Insert progressions for 102 (0.45) and 103 (0.98)
+	if _, err := db.Exec(`INSERT INTO progressions(target_type,target_id,gid,token,modified,device_json,progression,written) VALUES('eh','102/aa102',102,'aa102','2026-12-01T01:00:00Z','{}',0.45,1000),('eh','103/aa103',103,'aa103','2026-12-01T02:00:00Z','{}',0.98,1001)`); err != nil {
+		t.Fatal(err)
+	}
+	// Archive 103
+	var pub103 int
+	if err := db.QueryRow(`SELECT id FROM publications WHERE gid=103`).Scan(&pub103); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO documents(id,archive_path,format,status,publication_id,created_at,updated_at) VALUES('doc-103','/tmp/103.cbz','cbz','available',?,'2026-12-01T00:00:00Z','2026-12-01T00:00:00Z')`, pub103); err != nil {
+		t.Fatal(err)
+	}
+
+	checkView := func(view string, wantGIDs ...int) {
+		t.Helper()
+		items, total, err := s.ListItems(ctx, ItemQuery{SubscriptionIDs: []string{c.ID}, View: view, Page: 1, PerPage: 20})
+		if err != nil {
+			t.Fatalf("view=%s err=%v", view, err)
+		}
+		if total != len(wantGIDs) || len(items) != len(wantGIDs) {
+			t.Fatalf("view=%s got total=%d items=%v, want %v", view, total, items, wantGIDs)
+		}
+		got := map[int]bool{}
+		for _, it := range items {
+			got[it["gid"].(int)] = true
+		}
+		for _, gid := range wantGIDs {
+			if !got[gid] {
+				t.Fatalf("view=%s missing gid %d in %v", view, gid, got)
+			}
+		}
+	}
+
+	checkView("all", 101, 102, 103)
+	checkView("unread", 101)
+	checkView("reading", 102)
+	checkView("completed", 103)
+	checkView("archived", 103)
+	checkView("unarchived", 101, 102)
+}

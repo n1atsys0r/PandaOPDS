@@ -21,6 +21,8 @@ import {
   getPresetLabel,
   SUBSCRIPTION_PRESET_GROUPS,
   formatRelativeTime,
+  isTodayTimestamp,
+  splitTimelineGroups,
 } from "./subscription-view.js";
 
 test("subscription pagination only requests its persisted local-items endpoint", async () => {
@@ -393,4 +395,31 @@ test("subscription payloads preserve exclude_from_all setting", () => {
     { interval_seconds: 3600 },
   );
   assert.equal(updateKeep.exclude_from_all, true);
+});
+
+test("splitTimelineGroups separates items into today and earlier based on local day", () => {
+  const now = new Date(2026, 11, 1, 19, 0, 0); // Dec 1, 2026 19:00 local
+  const todayMorning = new Date(2026, 11, 1, 8, 30, 0).toISOString();
+  const yesterdayNight = new Date(2026, 10, 30, 23, 50, 0).toISOString();
+
+  assert.equal(isTodayTimestamp(todayMorning, now), true);
+  assert.equal(isTodayTimestamp(yesterdayNight, now), false);
+  assert.equal(isTodayTimestamp("", now), false);
+
+  const grouped = splitTimelineGroups(
+    [
+      { gid: 1, first_seen_at: todayMorning },
+      { gid: 2, first_seen_at: yesterdayNight },
+      { gid: 3, first_seen_at: null },
+    ],
+    now,
+  );
+  assert.deepEqual(
+    grouped.today.map((x) => x.gid),
+    [1],
+  );
+  assert.deepEqual(
+    grouped.earlier.map((x) => x.gid),
+    [2, 3],
+  );
 });

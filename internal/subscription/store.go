@@ -394,10 +394,18 @@ func (s *Store) ListItems(ctx context.Context, q ItemQuery) ([]map[string]any, i
 	}
 	having := ""
 	switch q.View {
-	case "unread", "new":
+	case "new":
 		having = ` HAVING SUM(CASE WHEN si.hidden=0 AND si.inspected=1 THEN 1 ELSE 0 END)<SUM(CASE WHEN si.hidden=0 THEN 1 ELSE 0 END)`
+	case "unread":
+		having = ` HAVING SUM(CASE WHEN si.hidden=0 THEN 1 ELSE 0 END)>0 AND COALESCE((SELECT pr.progression FROM progressions pr WHERE pr.target_type='eh' AND pr.target_id=(p.gid || '/' || lower(p.token)) LIMIT 1),0)<=0`
 	case "reading":
 		having = ` HAVING SUM(CASE WHEN si.hidden=0 THEN 1 ELSE 0 END)>0 AND (SELECT pr.progression FROM progressions pr WHERE pr.target_type='eh' AND pr.target_id=(p.gid || '/' || lower(p.token)) LIMIT 1)>0 AND (SELECT pr.progression FROM progressions pr WHERE pr.target_type='eh' AND pr.target_id=(p.gid || '/' || lower(p.token)) LIMIT 1)<0.95`
+	case "completed":
+		having = ` HAVING SUM(CASE WHEN si.hidden=0 THEN 1 ELSE 0 END)>0 AND COALESCE((SELECT pr.progression FROM progressions pr WHERE pr.target_type='eh' AND pr.target_id=(p.gid || '/' || lower(p.token)) LIMIT 1),0)>=0.95`
+	case "unarchived":
+		having = ` HAVING SUM(CASE WHEN si.hidden=0 THEN 1 ELSE 0 END)>0 AND NOT EXISTS(SELECT 1 FROM documents d WHERE d.publication_id=p.id AND d.status='available')`
+	case "archived":
+		having = ` HAVING SUM(CASE WHEN si.hidden=0 THEN 1 ELSE 0 END)>0 AND EXISTS(SELECT 1 FROM documents d WHERE d.publication_id=p.id AND d.status='available')`
 	case "hidden":
 		having = ` HAVING SUM(si.hidden)>0`
 	case "all":

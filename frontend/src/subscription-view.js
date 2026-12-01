@@ -492,3 +492,28 @@ export function formatRelativeTime(isoStr, locale = "zh", now = Date.now()) {
     return isZh ? `${d}天前` : `${d} days ago`;
   }
 }
+
+export function isTodayTimestamp(isoStr, now = new Date()) {
+  if (!isoStr) return false;
+  const date = new Date(isoStr);
+  if (isNaN(date.getTime())) return false;
+  const ref = now instanceof Date ? now : new Date(now);
+  return (
+    date.getFullYear() === ref.getFullYear() &&
+    date.getMonth() === ref.getMonth() &&
+    date.getDate() === ref.getDate()
+  );
+}
+
+export function splitTimelineGroups(items, now = new Date()) {
+  const today = [];
+  const earlier = [];
+  for (const item of items || []) {
+    if (isTodayTimestamp(item?.first_seen_at, now)) {
+      today.push(item);
+    } else {
+      earlier.push(item);
+    }
+  }
+  return { today, earlier };
+}

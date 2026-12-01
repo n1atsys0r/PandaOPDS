@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { useApp } from "@/state.js";
 import { t, currentLocale } from "@/i18n.js";
 import PublicationCard from "@/components/PublicationCard.vue";
@@ -13,7 +13,6 @@ import {
   createSubscriptionUpdate,
   cleanupSubscription,
   submitBatchDownload,
-  submitBatchInspect,
   createSubscriptionPoller,
   EH_CATEGORIES,
   getCategoryColor,
@@ -21,6 +20,8 @@ import {
   SUBSCRIPTION_PRESET_GROUPS,
   getPresetLabel,
   formatRelativeTime,
+  isTodayTimestamp,
+  splitTimelineGroups,
 } from "@/subscription-view.js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,7 +51,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   RefreshCw,
   Plus,
@@ -91,10 +91,14 @@ const total = ref(0);
 const runInfo = ref(null);
 const page = ref(1);
 const perPage = 30;
-const view = ref("new");
+const view = ref("all");
 const filterText = ref("");
 const filterCategory = ref("ALL_CATEGORIES");
 const loading = ref(false);
+const loadingMore = ref(false);
+const loadingMoreError = ref("");
+const gridSentinelRef = ref(null);
+let gridObserver = null;
 const error = ref("");
 const creating = ref(false);
 const isSelecting = ref(false);
@@ -278,7 +282,8 @@ const selected = computed(() =>
   subscriptions.value.find((x) => x.id === selectedId.value),
 );
 const allSelected = computed(() => selectedId.value === "all");
-const pages = computed(() => Math.max(1, Math.ceil(total.value / perPage)));
+const hasMore = computed(() => items.value.length < total.value);
+const timelineGroups = computed(() => splitTimelineGroups(items.value));
 const running = computed(() =>
   allSelected.value
     ? visibleSubscriptions.value.some((x) => x.running)
@@ -351,6 +356,9 @@ async function loadSubscriptions() {
 
 async function loadItems() {
   const loadID = ++itemsLoadID;
+  page.value = 1;
+  loadingMore.value = false;
+  loadingMoreError.value = "";
   if (!selectedId.value) {
     itemsController.invalidate();
     items.value = [];
@@ -379,7 +387,7 @@ async function loadItems() {
       subscriptionId: selectedId.value,
       subscriptionIds: ids,
       view: view.value,
-      page: page.value,
+      page: 1,
       perPage,
       q: filterText.value,
       category: catQuery,
@@ -396,97 +404,92 @@ async function loadItems() {
   }
 }
 
-// Viewport Dwell Auto-Inspect
-let inspectObserver = null;
-const cardElements = new WeakMap();
-const dwellTimers = new Map();
-const pendingBatchItems = new Map();
-let batchSyncTimeout = null;
-
-function cancelDwell(key) {
-  if (dwellTimers.has(key)) {
-    clearTimeout(dwellTimers.get(key));
-    dwellTimers.delete(key);
+async function loadNextPage() {
+  if (!hasMore.value || loadingMore.value || loading.value || !selectedId.value) return;
+  const loadID = itemsLoadID;
+  const nextPage = page.value + 1;
+  loadingMore.value = true;
+  loadingMoreError.value = "";
+  try {
+    const ids = allSelected.value
+      ? visibleSubscriptions.value.map((x) => x.id)
+      : [];
+    if (allSelected.value && ids.length === 0) return;
+    const catQuery =
+      filterCategory.value === "ALL_CATEGORIES" ? "" : filterCategory.value;
+    const response = await itemsController.load({
+      subscriptionId: selectedId.value,
+      subscriptionIds: ids,
+      view: view.value,
+      page: nextPage,
+      perPage,
+      q: filterText.value,
+      category: catQuery,
+    });
+    if (!response || loadID !== itemsLoadID) return;
+    const { data } = response;
+    const seen = new Set(items.value.map(itemKey));
+    const appended = [];
+    for (const item of data.items || []) {
+      const key = itemKey(item);
+      if (!seen.has(key)) {
+        seen.add(key);
+        appended.push(item);
+      }
+    }
+    items.value = [...items.value, ...appended];
+    total.value = Number(data.total || 0);
+    page.value = nextPage;
+  } catch (e) {
+    if (loadID === itemsLoadID) {
+      loadingMoreError.value = e.message || t("common.retry");
+    }
+  } finally {
+    if (loadID === itemsLoadID) loadingMore.value = false;
   }
 }
 
-function flushBatchInspect() {
-  if (batchSyncTimeout) {
-    clearTimeout(batchSyncTimeout);
-    batchSyncTimeout = null;
-  }
-  if (pendingBatchItems.size === 0) return;
-  const toSubmit = Array.from(pendingBatchItems.values());
-  pendingBatchItems.clear();
-  submitBatchInspect(s.api, toSubmit).catch((e) => {
-    console.error("Batch inspect sync failed:", e);
-  });
-}
-
-function scheduleBatchInspect(item) {
-  const key = itemKey(item);
-  const subIds = allSelected.value
-    ? item.subscription_ids || item.membership_ids || []
-    : [selectedId.value].filter(Boolean);
-  pendingBatchItems.set(key, {
-    gid: item.gid,
-    token: item.token,
-    subscription_ids: subIds,
-  });
-  // Mark local inspected so NEW badge fades out
-  item.inspected = true;
-
-  if (batchSyncTimeout) clearTimeout(batchSyncTimeout);
-  batchSyncTimeout = setTimeout(flushBatchInspect, 1500);
-}
-
-function initObserver() {
+function setupGridObserver() {
   if (typeof window === "undefined" || !("IntersectionObserver" in window)) return;
-  inspectObserver = new IntersectionObserver(
+  gridObserver?.disconnect();
+  if (!gridSentinelRef.value) return;
+  gridObserver = new IntersectionObserver(
     (entries) => {
-      entries.forEach((entry) => {
-        const item = cardElements.get(entry.target);
-        if (!item || item.inspected) {
-          if (item) cancelDwell(itemKey(item));
-          inspectObserver?.unobserve(entry.target);
-          return;
+      for (const entry of entries) {
+        if (
+          entry.isIntersecting &&
+          hasMore.value &&
+          !loadingMore.value &&
+          !loading.value &&
+          !loadingMoreError.value
+        ) {
+          loadNextPage();
         }
-        const key = itemKey(item);
-        if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
-          if (!dwellTimers.has(key)) {
-            const timer = setTimeout(() => {
-              dwellTimers.delete(key);
-              inspectObserver?.unobserve(entry.target);
-              scheduleBatchInspect(item);
-            }, 1000);
-            dwellTimers.set(key, timer);
-          }
-        } else {
-          cancelDwell(key);
-        }
-      });
+      }
     },
-    { threshold: 0.5 },
+    { rootMargin: "600px 0px" },
   );
+  gridObserver.observe(gridSentinelRef.value);
 }
 
-function observeCard(el, item) {
-  if (!el) return;
-  if (!item || item.inspected) return;
-  cardElements.set(el, item);
-  inspectObserver?.observe(el);
-}
+watch(gridSentinelRef, (el) => {
+  if (el) setupGridObserver();
+  else gridObserver?.disconnect();
+});
 
-watch([selectedId, view, page, filterText, filterCategory], loadItems);
-watch([selectedId, view, page, filterText, filterCategory], () => {
-  flushBatchInspect();
-  dwellTimers.forEach((timer) => clearTimeout(timer));
-  dwellTimers.clear();
+watch(loadingMore, async (isLoading) => {
+  if (!isLoading && hasMore.value) {
+    await nextTick();
+    setupGridObserver();
+  }
+});
+
+watch([selectedId, view, filterText, filterCategory], () => {
   selectedItems.value = new Set();
   batchResult.value = "";
+  loadItems();
 });
 watch(selectedId, () => {
-  page.value = 1;
   detailOpen.value = false;
   selectedPub.value = null;
 });
@@ -513,19 +516,13 @@ async function loadDefaultQuality() {
 }
 
 onMounted(async () => {
-  initObserver();
   await Promise.all([loadSubscriptions(), loadDefaultQuality()]);
   if (subscriptions.value.some((x) => x.running)) startPolling();
 });
 
 onBeforeUnmount(() => {
-  flushBatchInspect();
-  dwellTimers.forEach((timer) => clearTimeout(timer));
-  dwellTimers.clear();
-  if (inspectObserver) {
-    inspectObserver.disconnect();
-    inspectObserver = null;
-  }
+  gridObserver?.disconnect();
+  gridObserver = null;
   poller.stop();
   itemsLoadID++;
   itemsController.invalidate();
@@ -647,7 +644,7 @@ function openBatchDownloadModal() {
 
 async function confirmBatchDownload() {
   const chosen = selectedPageItems.value;
-  if (!chosen.length) return;
+  if (!chosen.length || chosen.length > 200) return;
   submittingBatch.value = true;
   try {
     const { data } = await submitBatchDownload(
@@ -767,8 +764,10 @@ function badgeFor(item) {
     typeof item.progression === "number" && item.progression >= 0.95;
   if (isCompleted)
     return { label: t("subscription.completed_badge"), variant: "outline" };
-  if (!item.inspected)
-    return { label: t("subscription.new_badge"), variant: "default" };
+  if (typeof item.progression === "number" && item.progression > 0)
+    return { label: t("subscription.view_reading"), variant: "secondary" };
+  if (isTodayTimestamp(item.first_seen_at))
+    return { label: t("subscription.today_badge"), variant: "default" };
   return null;
 }
 
@@ -783,18 +782,10 @@ function handleCardClick(item) {
 function openDetail(item) {
   selectedPub.value = item;
   detailOpen.value = true;
-  if (!item.inspected) {
-    setItem(item, { inspected: true });
-    item.inspected = true;
-  }
 }
 
 function readItem(payload) {
   detailOpen.value = false;
-  if (selectedPub.value && !selectedPub.value.inspected) {
-    setItem(selectedPub.value, { inspected: true });
-    selectedPub.value.inspected = true;
-  }
   emit("read-gallery", payload);
 }
 
@@ -1051,31 +1042,34 @@ function onDetailCategory(cat) {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <!-- View Switcher (New / Reading / All) + Item Count -->
-            <ToggleGroup
-              type="single"
-              v-model="view"
-              class="bg-muted/60 p-0.5 rounded-lg border border-border/40"
-            >
-              <ToggleGroupItem
-                value="new"
-                class="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs rounded-md cursor-pointer"
+            <!-- Status Filter (Aligned with Archive & Real Progression) -->
+            <Select v-model="view">
+              <SelectTrigger
+                class="h-8 text-xs w-[124px] bg-muted/30 border-border/60 shrink-0"
               >
-                {{ t("subscription.view_new") }}
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="reading"
-                class="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs rounded-md cursor-pointer"
-              >
-                {{ t("subscription.view_reading") }}
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="all"
-                class="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs rounded-md cursor-pointer"
-              >
-                {{ t("subscription.view_all") }}
-              </ToggleGroupItem>
-            </ToggleGroup>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">
+                  {{ t("subscription.view_all") }}
+                </SelectItem>
+                <SelectItem value="unread">
+                  {{ t("subscription.view_unread") }}
+                </SelectItem>
+                <SelectItem value="reading">
+                  {{ t("subscription.view_reading") }}
+                </SelectItem>
+                <SelectItem value="completed">
+                  {{ t("subscription.view_completed") }}
+                </SelectItem>
+                <SelectItem value="unarchived">
+                  {{ t("subscription.view_unarchived") }}
+                </SelectItem>
+                <SelectItem value="archived">
+                  {{ t("subscription.view_archived") }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
             <Badge
               variant="secondary"
               class="h-6 px-2 text-xs font-mono font-normal"
@@ -1138,7 +1132,7 @@ function onDetailCategory(cat) {
           {{ error }}
         </p>
 
-        <!-- Gallery Poster Grid (Fully aligned with Explore) -->
+        <!-- Gallery Poster Timeline (Today + Earlier with Lazy Loading) -->
         <div
           v-if="loading"
           class="py-16 text-center text-sm text-muted-foreground"
@@ -1148,50 +1142,7 @@ function onDetailCategory(cat) {
         </div>
 
         <div
-          v-else-if="items.length"
-          class="grid gap-4"
-          :class="
-            pinnedSidebar
-              ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
-              : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7'
-          "
-        >
-          <div
-            v-for="item in items"
-            :key="`${item.publication_id || item.gid}:${item.token}`"
-            :ref="(el) => observeCard(el, item)"
-            class="group relative"
-          >
-            <PublicationCard
-              :publication="item"
-              :badge="badgeFor(item)"
-              :category-color="getCategoryColor(item.category)"
-              @select="handleCardClick(item)"
-            />
-
-            <!-- Selection Indicator in Multi-Select Mode -->
-            <div
-              v-if="isSelecting"
-              class="absolute top-2 left-2 z-10 transition-transform active:scale-90 cursor-pointer"
-              @click.stop="toggleItem(item)"
-            >
-              <div
-                class="size-6 rounded-full border-2 flex items-center justify-center shadow-md transition-colors"
-                :class="
-                  selectedItems.has(itemKey(item))
-                    ? 'bg-primary border-primary text-primary-foreground'
-                    : 'bg-black/50 border-white/80 text-transparent hover:border-white'
-                "
-              >
-                <Check class="size-3.5 stroke-[3]" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Empty State -->
-        <div
-          v-if="allSelected && subscriptions.length > 0 && visibleSubscriptions.length === 0"
+          v-else-if="allSelected && subscriptions.length > 0 && visibleSubscriptions.length === 0"
           class="rounded-2xl border border-dashed border-border/80 p-12 text-center text-sm text-muted-foreground flex flex-col items-center gap-3"
         >
           <SlidersHorizontal class="size-8 text-muted-foreground/60 stroke-[1.5]" />
@@ -1208,36 +1159,177 @@ function onDetailCategory(cat) {
         </div>
 
         <div
+          v-else-if="items.length"
+          class="space-y-6"
+        >
+          <!-- Section 1: Today -->
+          <section class="space-y-3">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold tracking-tight text-foreground">
+                {{ t("subscription.timeline_today") }}
+              </h2>
+              <Badge
+                variant="secondary"
+                class="h-5 px-2 text-[11px] font-mono font-normal"
+              >
+                {{ timelineGroups.today.length }}
+              </Badge>
+            </div>
+
+            <div
+              v-if="timelineGroups.today.length"
+              class="grid gap-4"
+              :class="
+                pinnedSidebar
+                  ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
+                  : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7'
+              "
+            >
+              <div
+                v-for="item in timelineGroups.today"
+                :key="`${item.publication_id || item.gid}:${item.token}`"
+                class="group relative"
+              >
+                <PublicationCard
+                  :publication="item"
+                  :badge="badgeFor(item)"
+                  :category-color="getCategoryColor(item.category)"
+                  @select="handleCardClick(item)"
+                />
+
+                <!-- Selection Indicator in Multi-Select Mode -->
+                <div
+                  v-if="isSelecting"
+                  class="absolute top-2 left-2 z-10 transition-transform active:scale-90 cursor-pointer"
+                  @click.stop="toggleItem(item)"
+                >
+                  <div
+                    class="size-6 rounded-full border-2 flex items-center justify-center shadow-md transition-colors"
+                    :class="
+                      selectedItems.has(itemKey(item))
+                        ? 'bg-primary border-primary text-primary-foreground'
+                        : 'bg-black/50 border-white/80 text-transparent hover:border-white'
+                    "
+                  >
+                    <Check class="size-3.5 stroke-[3]" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p
+              v-else
+              class="text-xs text-muted-foreground/80 py-2"
+            >
+              {{ t("subscription.timeline_today_empty") }}
+            </p>
+          </section>
+
+          <!-- Section 2: Earlier -->
+          <section v-if="timelineGroups.earlier.length" class="space-y-3">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold tracking-tight text-muted-foreground">
+                {{ t("subscription.timeline_earlier") }}
+              </h2>
+              <Badge
+                variant="outline"
+                class="h-5 px-2 text-[11px] font-mono font-normal text-muted-foreground"
+              >
+                {{ timelineGroups.earlier.length }}
+              </Badge>
+            </div>
+
+            <div
+              class="grid gap-4"
+              :class="
+                pinnedSidebar
+                  ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
+                  : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7'
+              "
+            >
+              <div
+                v-for="item in timelineGroups.earlier"
+                :key="`${item.publication_id || item.gid}:${item.token}`"
+                class="group relative"
+              >
+                <PublicationCard
+                  :publication="item"
+                  :badge="badgeFor(item)"
+                  :category-color="getCategoryColor(item.category)"
+                  @select="handleCardClick(item)"
+                />
+
+                <!-- Selection Indicator in Multi-Select Mode -->
+                <div
+                  v-if="isSelecting"
+                  class="absolute top-2 left-2 z-10 transition-transform active:scale-90 cursor-pointer"
+                  @click.stop="toggleItem(item)"
+                >
+                  <div
+                    class="size-6 rounded-full border-2 flex items-center justify-center shadow-md transition-colors"
+                    :class="
+                      selectedItems.has(itemKey(item))
+                        ? 'bg-primary border-primary text-primary-foreground'
+                        : 'bg-black/50 border-white/80 text-transparent hover:border-white'
+                    "
+                  >
+                    <Check class="size-3.5 stroke-[3]" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Infinite Scroll Sentinel & Status Footer -->
+          <div class="pt-2 pb-6 space-y-3">
+            <div
+              v-if="hasMore && !loadingMoreError"
+              ref="gridSentinelRef"
+              class="h-8 w-full pointer-events-none"
+              aria-hidden="true"
+            />
+
+            <div
+              v-if="loadingMore"
+              class="flex items-center justify-center gap-2.5 py-4 text-sm text-muted-foreground"
+            >
+              <RefreshCw class="size-4 animate-spin text-primary" />
+              <span class="font-medium">{{ t("subscription.loading_more") }}</span>
+            </div>
+
+            <div
+              v-else-if="loadingMoreError"
+              class="flex flex-col sm:flex-row items-center justify-center gap-3 py-4 text-sm text-destructive"
+            >
+              <span>{{ t("subscription.loading_more_failed", { err: loadingMoreError }) }}</span>
+              <Button
+                variant="outline"
+                size="sm"
+                class="gap-1.5 text-foreground hover:text-foreground cursor-pointer"
+                @click="loadNextPage"
+              >
+                <RefreshCw class="size-3.5" />
+                {{ t("common.retry") }}
+              </Button>
+            </div>
+
+            <div
+              v-else-if="!hasMore && items.length > 0"
+              class="flex items-center justify-center gap-3 py-4 text-xs text-muted-foreground/60 select-none"
+            >
+              <div class="h-px w-12 sm:w-20 bg-border/60" />
+              <span>{{ t("subscription.all_loaded", { count: items.length }) }}</span>
+              <div class="h-px w-12 sm:w-20 bg-border/60" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Empty State -->
+        <div
           v-else-if="subscriptions.length && selectedId"
           class="rounded-2xl border border-dashed border-border/80 p-12 text-center text-sm text-muted-foreground"
         >
           {{ t("subscription.empty") }}
-        </div>
-
-        <!-- Pagination Controls -->
-        <div
-          v-if="pages > 1"
-          class="flex items-center justify-center gap-3 pt-4"
-        >
-          <Button
-            variant="outline"
-            size="sm"
-            :disabled="page <= 1"
-            @click="page--"
-          >
-            {{ t("common.previous") }}
-          </Button>
-          <span class="text-xs text-muted-foreground font-mono">
-            {{ page }} / {{ pages }}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            :disabled="page >= pages"
-            @click="page++"
-          >
-            {{ t("common.next") }}
-          </Button>
         </div>
       </div>
     </div>
@@ -1391,6 +1483,13 @@ function onDetailCategory(cat) {
           </div>
         </div>
 
+        <p
+          v-if="selectedPageItems.length > 200"
+          class="text-xs text-destructive pt-1"
+        >
+          {{ t("subscription.batch_limit_exceeded", { count: selectedPageItems.length }) }}
+        </p>
+
         <DialogFooter class="gap-2 sm:gap-0 pt-3">
           <Button
             type="button"
@@ -1403,7 +1502,7 @@ function onDetailCategory(cat) {
           <Button
             type="button"
             class="cursor-pointer"
-            :disabled="submittingBatch"
+            :disabled="submittingBatch || selectedPageItems.length > 200"
             @click="confirmBatchDownload"
           >
             <RefreshCw
