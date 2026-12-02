@@ -7845,6 +7845,17 @@
                   "type": "string",
                   "format": "uri"
                 }
+              },
+              "readingProgression": {
+                "type": "string",
+                "enum": [
+                  "rtl",
+                  "ltr",
+                  "ttb",
+                  "btt",
+                  "auto"
+                ],
+                "description": "Emitted as \"ttb\" when the gallery carries a webtoon tag (other:webtoon, o:webtoon, or 其他:条漫)"
               }
             }
           },
@@ -7883,6 +7894,17 @@
               },
               "numberOfPages": {
                 "type": "integer"
+              },
+              "readingProgression": {
+                "type": "string",
+                "enum": [
+                  "rtl",
+                  "ltr",
+                  "ttb",
+                  "btt",
+                  "auto"
+                ],
+                "description": "Emitted as \"ttb\" when the gallery carries a webtoon tag (other:webtoon, o:webtoon, or 其他:条漫)"
               }
             }
           },

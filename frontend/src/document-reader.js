@@ -13,7 +13,18 @@ export async function prepareDocumentForReading(doc, api) {
   const { data: latest } = await api(
     `/api/documents/${encodeURIComponent(id)}`,
   );
-  return { ...doc, ...latest, page_count: pageCount, document_id: id };
+  return {
+    ...doc,
+    ...latest,
+    page_count: pageCount,
+    document_id: id,
+    subjects: Array.isArray(manifest?.metadata?.subject)
+      ? manifest.metadata.subject
+      : doc?.subjects || [],
+    reading_progression: String(
+      manifest?.metadata?.readingProgression || doc?.reading_progression || "",
+    ),
+  };
 }
 
 export function documentReadErrorMessage(error, t) {

@@ -304,6 +304,9 @@ func addLocalDocumentSubjects(ctx context.Context, pub map[string]any, d documen
 	if len(subjects) > 0 {
 		pub["metadata"].(map[string]any)["subject"] = subjects
 	}
+	if feed.HasWebtoonTag(tags) {
+		pub["metadata"].(map[string]any)["readingProgression"] = "ttb"
+	}
 }
 
 func cachedCoverMIME(ctx context.Context, d document.Document, store *document.Store) (string, bool) {

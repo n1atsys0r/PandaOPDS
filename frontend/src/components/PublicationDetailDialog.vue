@@ -189,6 +189,9 @@ function normalizePublicationItem(p) {
     readingOrder,
     reviews,
     subjects,
+    readingProgression: String(
+      meta.readingProgression || p.readingProgression || p.reading_progression || "",
+    ),
     detailLoaded: Boolean(p.detailLoaded || readingOrder.length > 0),
     galleryDetailsLoaded: Boolean(p.galleryDetailsLoaded),
   };
@@ -425,6 +428,9 @@ async function handleRead(pub, startPage = null, options = {}) {
       title: pub.title,
       page_count: pageCount,
       reading_order: pub.readingOrder || [],
+      subjects: pub.subjects || [],
+      tags: pub.tags || [],
+      reading_progression: pub.readingProgression || "",
       incognito: Boolean(options.incognito),
     };
     if (typeof startPage === "number" && startPage >= 0) {
@@ -443,6 +449,9 @@ async function handleRead(pub, startPage = null, options = {}) {
     title: pub.title,
     page_count: pageCount,
     reading_order: pub.readingOrder || [],
+    subjects: pub.subjects || [],
+    tags: pub.tags || [],
+    reading_progression: pub.readingProgression || "",
     incognito: Boolean(options.incognito),
     loading: true,
   });
@@ -461,6 +470,10 @@ async function handleRead(pub, startPage = null, options = {}) {
       payload.title = detailedPub.title || payload.title;
       payload.page_count = updatedCount;
       payload.reading_order = detailedPub.readingOrder || [];
+      payload.subjects = detailedPub.subjects || payload.subjects || [];
+      payload.tags = detailedPub.tags || payload.tags || [];
+      payload.reading_progression =
+        detailedPub.readingProgression || payload.reading_progression || "";
       payload.loading = false;
     } else {
       payload.error = true;
@@ -917,6 +930,8 @@ function ensurePublicationDetails(pub) {
 
       Object.assign(pub, {
         subjects,
+        readingProgression:
+          metadata.readingProgression || pub.readingProgression || "",
         reviews,
         detailLoaded: true,
         readingOrder: validPages ? pages : pub.readingOrder || [],

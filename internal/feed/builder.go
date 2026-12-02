@@ -247,6 +247,9 @@ func (b Builder) Publication(item eh.GalleryListItem, detail bool) map[string]an
 	if item.Category != "" {
 		extra["x:category"] = item.Category
 	}
+	if HasWebtoonTag(item.Tags) {
+		extra["readingProgression"] = "ttb"
+	}
 	count := 0
 	if item.PageCount != nil {
 		count = *item.PageCount
@@ -496,6 +499,26 @@ func (b Builder) DisplayCategory(category string) string {
 	return category
 }
 func FormatDate(raw string) string { return iso(raw) }
+
+// HasWebtoonTag reports whether tags contain a webtoon marker
+// (other:webtoon, o:webtoon, or 其他:条漫, case-insensitive).
+func HasWebtoonTag(tags []eh.GalleryTag) bool {
+	for _, t := range tags {
+		ns := strings.ToLower(strings.TrimSpace(t.Namespace))
+		key := strings.ToLower(strings.TrimSpace(t.Key))
+		if ((ns == "other" || ns == "o") && key == "webtoon") || (ns == "其他" && key == "条漫") {
+			return true
+		}
+		if ns == "" {
+			raw := strings.ToLower(strings.TrimSpace(t.Key))
+			if raw == "other:webtoon" || raw == "o:webtoon" || raw == "其他:条漫" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func BuildSubjects(tags []eh.GalleryTag, category string, categoryFirst bool) []map[string]any {
 	return (Builder{}).Subjects(tags, category, categoryFirst)
 }

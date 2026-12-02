@@ -676,3 +676,40 @@ func TestArchiveSummariesDoNotIndexUnopenedCandidates(t *testing.T) {
 		t.Fatalf("Atom summary built page index=%d err=%v", pages, err)
 	}
 }
+
+func TestLocalDocumentManifestEmitsWebtoonReadingProgression(t *testing.T) {
+	root := t.TempDir()
+	archiveRoot := filepath.Join(root, "archive")
+	writeTestArchive(t, filepath.Join(archiveRoot, "webtoon.cbz"), "page")
+	db, err := storage.Open(filepath.Join(root, "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	docs, err := document.New(db, archiveRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = docs.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var docID string
+	if err = db.QueryRow(`SELECT id FROM documents LIMIT 1`).Scan(&docID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`INSERT INTO publications(id,provider,gid,token,title,category,tags_json,metadata_json,created_at,updated_at) VALUES(1,'eh',42,'tok','Webtoon','Manga','[{"namespace":"other","key":"webtoon"}]','{}','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`UPDATE documents SET publication_id=1 WHERE id=?`, docID); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := docs.Get(context.Background(), docID)
+	if err != nil {
+		t.Fatalf("Get doc err=%v", err)
+	}
+	manifest := LocalDocumentPublication(context.Background(), doc, docs, feed.Builder{Settings: config.Settings{}})
+	meta := manifest["metadata"].(map[string]any)
+	if got := meta["readingProgression"]; got != "ttb" {
+		t.Fatalf("LocalDocumentManifest readingProgression=%v, want ttb", got)
+	}
+}

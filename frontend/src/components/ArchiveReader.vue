@@ -27,6 +27,7 @@ import {
   shouldRecordProgress,
 } from "@/progression-helper.js";
 import { createScrollLocker } from "@/reader-scroll-lock.js";
+import { isWebtoonArchive, resolveInitialReaderMode } from "@/reader-mode.js";
 import {
   archiveProgressionURL,
   archiveProgressionKey,
@@ -55,9 +56,18 @@ const PRIORITY_CURRENT = 3;
 const PRIORITY_PRELOAD = 2;
 const PRIORITY_THUMB = 1;
 
-const readerMode = ref(
-  localStorage.getItem(READER_MODE_KEY) === "webtoon" ? "webtoon" : "paged",
-);
+function getSavedReaderMode() {
+  try {
+    return localStorage.getItem(READER_MODE_KEY) === "webtoon"
+      ? "webtoon"
+      : "paged";
+  } catch {
+    return "paged";
+  }
+}
+
+const readerMode = ref(getSavedReaderMode());
+let userOverrodeModeInSession = false;
 const currentPageIndex = ref(0);
 const overlayVisible = ref(true);
 const pagerRef = ref(null);
@@ -739,7 +749,15 @@ function onWebtoonScrollIntent() {
   webtoonTrackEnabled = true;
 }
 
-async function switchMode(nextMode) {
+async function switchMode(nextMode, { persist = true } = {}) {
+  if (persist) {
+    userOverrodeModeInSession = true;
+    try {
+      localStorage.setItem(READER_MODE_KEY, nextMode);
+    } catch {
+      // ignore storage errors
+    }
+  }
   if (readerMode.value === nextMode) return;
   let resumeIdx = currentPageIndex.value;
   if (readerMode.value === "webtoon") {
@@ -747,11 +765,6 @@ async function switchMode(nextMode) {
   }
   sessionStartPage = resumeIdx;
   readerMode.value = nextMode;
-  try {
-    localStorage.setItem(READER_MODE_KEY, nextMode);
-  } catch {
-    // ignore storage errors
-  }
   await nextTick();
   if (nextMode === "paged") {
     currentPageIndex.value = resumeIdx;
@@ -789,6 +802,11 @@ function lockBodyScroll(lock) {
 async function startSession() {
   cleanupSessionResources();
   if (!props.open || !props.archive || pageCount.value <= 0) return;
+  userOverrodeModeInSession = false;
+  readerMode.value = resolveInitialReaderMode(
+    getSavedReaderMode(),
+    props.archive,
+  );
   abortController = new AbortController();
   const gid = props.archive.active_gid || props.archive.gid;
   const token = props.archive.active_token || props.archive.token;
@@ -902,10 +920,20 @@ watch(
       startSession();
     } else if (!isOpen) {
       cleanupSessionResources();
+      userOverrodeModeInSession = false;
+      readerMode.value = getSavedReaderMode();
     }
   },
   { immediate: true },
 );
+
+const isWebtoonDetected = computed(() => isWebtoonArchive(props.archive));
+watch(isWebtoonDetected, (isWebtoon) => {
+  if (!props.open || !isWebtoon || userOverrodeModeInSession) return;
+  if (readerMode.value !== "webtoon") {
+    switchMode("webtoon", { persist: false });
+  }
+});
 
 onMounted(() => {
   window.addEventListener("beforeunload", flushRemoteSync);

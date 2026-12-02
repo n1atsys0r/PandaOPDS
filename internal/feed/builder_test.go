@@ -50,3 +50,50 @@ func TestDisplayCategoryKeepsNativeNameWithoutTranslator(t *testing.T) {
 		t.Fatalf("DisplayCategory of empty category=%q, want empty", got)
 	}
 }
+
+func TestHasWebtoonTag(t *testing.T) {
+	cases := []struct {
+		name string
+		tags []eh.GalleryTag
+		want bool
+	}{
+		{name: "other:webtoon", tags: []eh.GalleryTag{{Namespace: "other", Key: "webtoon"}}, want: true},
+		{name: "o:webtoon uppercase", tags: []eh.GalleryTag{{Namespace: "O", Key: "Webtoon"}}, want: true},
+		{name: "chinese alias", tags: []eh.GalleryTag{{Namespace: "其他", Key: "条漫"}}, want: true},
+		{name: "unsplit key", tags: []eh.GalleryTag{{Key: "other:webtoon"}}, want: true},
+		{name: "other tag", tags: []eh.GalleryTag{{Namespace: "other", Key: "full color"}}, want: false},
+		{name: "empty", tags: nil, want: false},
+	}
+	for _, tc := range cases {
+		if got := HasWebtoonTag(tc.tags); got != tc.want {
+			t.Fatalf("%s: HasWebtoonTag=%v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestPublicationWebtoonReadingProgression(t *testing.T) {
+	b := Builder{Settings: config.Settings{EHSite: "e-hentai"}}
+	count := 10
+
+	webtoonPub := b.Publication(eh.GalleryListItem{
+		GID:       100,
+		Token:     "abc123",
+		Title:     "Webtoon Title",
+		PageCount: &count,
+		Tags:      []eh.GalleryTag{{Namespace: "other", Key: "webtoon"}},
+	}, false)
+	if got := webtoonPub["metadata"].(map[string]any)["readingProgression"]; got != "ttb" {
+		t.Fatalf("webtoon readingProgression=%v, want ttb", got)
+	}
+
+	normalPub := b.Publication(eh.GalleryListItem{
+		GID:       101,
+		Token:     "def456",
+		Title:     "Normal Title",
+		PageCount: &count,
+		Tags:      []eh.GalleryTag{{Namespace: "other", Key: "full color"}},
+	}, false)
+	if _, exists := normalPub["metadata"].(map[string]any)["readingProgression"]; exists {
+		t.Fatalf("non-webtoon publication should not emit readingProgression")
+	}
+}

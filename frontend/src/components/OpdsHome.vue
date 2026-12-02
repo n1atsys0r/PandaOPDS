@@ -834,6 +834,7 @@ function normalizePublication(pub, feedHref = window.location.href) {
     feedHref,
     upstreamUrl,
     subjects: Array.isArray(meta.subject) ? meta.subject : [],
+    readingProgression: String(meta.readingProgression || ""),
     archiveBadge,
     archiveItem,
     raw: pub,
@@ -1007,6 +1008,11 @@ function ensurePublicationDetails(pub) {
       const supplemental = captureGalleryMetadata(pub);
       Object.assign(pub, normalized, {
         subjects,
+        readingProgression:
+          metadata.readingProgression ||
+          normalized.readingProgression ||
+          pub.readingProgression ||
+          "",
         reviews,
         detailLoaded: true,
         readingOrder: validPages ? pages : [],
@@ -2237,6 +2243,9 @@ async function handleRead(pub, startPage = null, options = {}) {
       title: pub.title,
       page_count: pub.pageCount,
       reading_order: pub.readingOrder || [],
+      subjects: pub.subjects || [],
+      tags: pub.tags || [],
+      reading_progression: pub.readingProgression || "",
       incognito: Boolean(options.incognito),
     };
     if (typeof startPage === "number" && startPage >= 0) {
@@ -2257,6 +2266,9 @@ async function handleRead(pub, startPage = null, options = {}) {
     title: pub.title,
     page_count: pub.pageCount || 0,
     reading_order: pub.readingOrder || [],
+    subjects: pub.subjects || [],
+    tags: pub.tags || [],
+    reading_progression: pub.readingProgression || "",
     incognito: Boolean(options.incognito),
     loading: true,
   });
@@ -2272,6 +2284,10 @@ async function handleRead(pub, startPage = null, options = {}) {
       payload.title = detailedPub.title || payload.title;
       payload.page_count = detailedPub.pageCount;
       payload.reading_order = detailedPub.readingOrder || [];
+      payload.subjects = detailedPub.subjects || payload.subjects || [];
+      payload.tags = detailedPub.tags || payload.tags || [];
+      payload.reading_progression =
+        detailedPub.readingProgression || payload.reading_progression || "";
       payload.loading = false;
     } else {
       payload.error = true;
