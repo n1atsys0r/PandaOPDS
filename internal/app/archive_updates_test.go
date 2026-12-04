@@ -1,15 +1,12 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"pandaopds/internal/eh"
 )
@@ -20,27 +17,26 @@ func (f archiveVersionTransport) RoundTrip(req *http.Request) (*http.Response, e
 	return f(req)
 }
 
-func TestArchiveVersionCheckMarksCandidateWithoutBuying(t *testing.T) {
+func TestArchiveMetadataRefreshRecordsSuccessorWithoutBuying(t *testing.T) {
 	settings := loadTestSettings(t.TempDir())
 	settings.IPBMemberID, settings.IPBPassHash = "1", "test"
+	settings.MetadataTTLSeconds = 600
 	s, err := New(settings, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if _, err := s.Store.Upsert(100, "aaaa", map[string]any{"status": "ready"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Store.WriteMetadata(100, "aaaa", map[string]any{"gid": 100, "token": "aaaa", "title": "Local snapshot"}); err != nil {
-		t.Fatal(err)
-	}
-	zipPath := filepath.Join(settings.ArchiveDir, "100.zip")
-	writeTestArchiveZIP(t, zipPath)
-	if _, err := s.Documents.Scan(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Documents.RegisterPublished(t.Context(), "100.zip", 100, "aaaa", "download_job"); err != nil {
-		t.Fatal(err)
+	for _, shelf := range []struct {
+		gid   int
+		token string
+		title string
+	}{{100, "aaaa", "Local snapshot"}, {200, "bbbb", "Successor"}} {
+		if _, err := s.Store.Upsert(shelf.gid, shelf.token, map[string]any{"status": "ready"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Store.WriteMetadata(shelf.gid, shelf.token, map[string]any{"gid": shelf.gid, "token": shelf.token, "title": shelf.title}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	requests := 0
 	s.Service.Client.HTTP.Transport = archiveVersionTransport(func(req *http.Request) (*http.Response, error) {
@@ -66,46 +62,60 @@ func TestArchiveVersionCheckMarksCandidateWithoutBuying(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
-	if err := s.checkArchiveVersions(context.Background()); err != nil {
-		t.Fatal(err)
+	refresh := httptest.NewRecorder()
+	s.Handler().ServeHTTP(refresh, httptest.NewRequest(http.MethodPost, "/api/archive/100/aaaa/metadata/refresh", nil))
+	if refresh.Code != http.StatusOK {
+		t.Fatalf("metadata refresh status=%d body=%s", refresh.Code, refresh.Body)
 	}
 	if requests != 1 {
 		t.Fatalf("gdata requests = %d, want 1", requests)
 	}
-	snapshot, err := s.Store.ReadMetadata(100, "aaaa")
-	if err != nil || snapshot["title"] != "Local snapshot" {
-		t.Fatalf("scan replaced the archive snapshot: %v, %v", snapshot, err)
+	if gid, token := s.Store.CurrentUpdate(100, "aaaa"); gid != 200 || token != "bbbb" {
+		t.Fatalf("recorded successor=(%d,%q), want (200,bbbb)", gid, token)
 	}
-	list := httptest.NewRecorder()
-	s.Handler().ServeHTTP(list, httptest.NewRequest(http.MethodGet, "/api/archive", nil))
-	var response struct {
-		Entries []struct {
-			UpdateAvailable eh.GalleryRef `json:"update_available"`
-		} `json:"entries"`
+	if target, ok := s.archiveUpdateTarget(100, "aaaa"); !ok || target.GID != 200 || target.Token != "bbbb" {
+		t.Fatalf("update target=%#v ok=%t", target, ok)
 	}
-	if err := json.Unmarshal(list.Body.Bytes(), &response); err != nil || list.Code != http.StatusOK || len(response.Entries) != 1 ||
-		response.Entries[0].UpdateAvailable != (eh.GalleryRef{GID: 200, Token: "bbbb"}) {
-		t.Fatalf("archive list status=%d body=%s", list.Code, list.Body)
+	var jobs int
+	if err := s.Database.QueryRow(`SELECT COUNT(*) FROM download_jobs`).Scan(&jobs); err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		body string
-		want int
-	}{
-		{`{"gid":200,"token":"bbbb"}`, http.StatusUnprocessableEntity},
-		{`{"gid":300,"token":"cccc","max_gp":0}`, http.StatusConflict},
-	} {
-		result := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/api/archive/100/aaaa/update", strings.NewReader(tc.body))
-		req.Header.Set("Content-Type", "application/json")
-		s.Handler().ServeHTTP(result, req)
-		if result.Code != tc.want {
-			t.Fatalf("update with %s: status=%d, want %d, body=%s", tc.body, result.Code, tc.want, result.Body)
-		}
+	if jobs != 0 {
+		t.Fatalf("metadata refresh created %d download jobs", jobs)
 	}
 }
 
-func TestArchiveVersionCheckHonorsRetryAfter(t *testing.T) {
-	if got := archiveVersionCheckDelay(time.Second, &eh.UpstreamError{Status: 429, RetryAfter: "30"}); got != 30*time.Second {
-		t.Fatalf("retry delay = %s, want 30s", got)
+func TestArchiveUpdateTargetIgnoresRemovedSuccessor(t *testing.T) {
+	settings := loadTestSettings(t.TempDir())
+	s, err := New(settings, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, shelf := range []struct {
+		gid   int
+		token string
+	}{{100, "aaaa"}, {200, "bbbb"}} {
+		if _, err := s.Store.Upsert(shelf.gid, shelf.token, map[string]any{"status": "ready"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Store.WriteMetadata(shelf.gid, shelf.token, map[string]any{"gid": shelf.gid, "token": shelf.token, "title": "Shelf"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if marked, err := s.Store.MarkSuperseded(100, "aaaa", eh.GalleryRef{GID: 200, Token: "bbbb"}); err != nil || !marked {
+		t.Fatalf("mark superseded=%t err=%v", marked, err)
+	}
+	if _, ok := s.archiveUpdateTarget(100, "aaaa"); !ok {
+		t.Fatal("recorded successor was not reported while its archive exists")
+	}
+	if !s.Store.Remove(200, "bbbb") {
+		t.Fatal("removing the successor shelf failed")
+	}
+	if target, ok := s.archiveUpdateTarget(100, "aaaa"); ok {
+		t.Fatalf("stale successor %#v was still reported", target)
+	}
+	if target, ok := s.Store.SupersededBy(100, "aaaa"); !ok || target.GID != 200 {
+		t.Fatalf("lineage marker should survive deletion: %#v ok=%t", target, ok)
 	}
 }

@@ -36,8 +36,6 @@ type Settings struct {
 	Facets                                                                            []Facet
 	ArchiveDir, ArchiveStateDir, ArchiveQuality, DatabasePath                         string
 	ArchiveDownloadConcurrency                                                        int
-	ArchiveUpdateIntervalSeconds                                                      int
-	ArchiveAutoUpdate                                                                 bool
 	MyTagsTTLSeconds                                                                  float64
 	MyTagsState                                                                       string
 	TagTranslationEnabled                                                             bool
@@ -119,8 +117,7 @@ func loadWithEditableValues(fileValues map[string]any) Settings {
 		ImageProxyHosts: defaultCSV(base("IMAGE_PROXY_HOSTS", ""), []string{"ehgt.org", "s.exhentai.org"}), EHProfile: base("EH_PROFILE", "PandaOPDS"),
 		HomeConfigPath: base("HOME_CONFIG", "./config/home.toml"), Facets: parseFacets(os.Getenv("FACETS")),
 		ArchiveDir: base("ARCHIVE_DIR", "./archives"), ArchiveStateDir: defaultString(base("ARCHIVE_STATE_DIR", defaultArchiveStatePath()), defaultArchiveStatePath()), ArchiveQuality: defaultString(strings.ToLower(base("ARCHIVE_QUALITY", "original")), "original"), ArchiveDownloadConcurrency: intEnv("ARCHIVE_DOWNLOAD_CONCURRENCY", 5), DatabasePath: defaultString(base("DATABASE_PATH", defaultDatabasePath()), defaultDatabasePath()),
-		ArchiveUpdateIntervalSeconds: 7 * 86400,
-		MyTagsTTLSeconds:             floatEnv("MYTAGS_TTL_SECONDS", 21600), MyTagsState: base("MYTAGS_STATE", defaultStatePath("mytags.json")),
+		MyTagsTTLSeconds: floatEnv("MYTAGS_TTL_SECONDS", 21600), MyTagsState: base("MYTAGS_STATE", defaultStatePath("mytags.json")),
 		TagTranslationEnabled: boolEnv("TAG_TRANSLATION_ENABLED", false), TagTranslationURL: base("TAG_TRANSLATION_URL", "https://github.com/EhTagTranslation/Database/releases/latest/download/db.text.json"),
 		TagTranslationIntervalSeconds: floatEnv("TAG_TRANSLATION_INTERVAL_SECONDS", 86400), TagTranslationState: base("TAG_TRANSLATION_STATE", defaultStatePath("tag_translation.json")),
 	}

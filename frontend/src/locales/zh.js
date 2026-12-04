@@ -198,6 +198,9 @@ export default {
     status_available: "可用",
     status_missing: "文件缺失",
     status_invalid: "无效",
+    superseded_notice:
+      "{count} 个归档已被更新版本取代，删除可回收 {size}；系统不会自动删除。",
+    status_superseded: "过时",
     page_count_unknown: "页数待首次阅读时解析",
     read_error_missing_record: "本地文档记录不存在。",
     read_error_file_missing: "归档文件不存在，请重新扫描目录。",
@@ -906,9 +909,6 @@ export default {
     source_env: "来源：环境变量",
     source_file: "来源：配置文件",
     source_default: "来源：默认值",
-    hint_archive_update_interval_days: "设为 0 关闭周期检查；仅写入 settings.toml。",
-    hint_archive_auto_update:
-      "启用后自动购买新版归档，可能消耗 GP；仅写入 settings.toml。",
     select_site: "选择站点",
     select_pse_page_base: "选择页码起始值",
     pse_page_base_1: "1-based 默认",
@@ -936,7 +936,6 @@ export default {
     group_auth: "登录凭据",
     group_features: "功能与缓存",
     group_favorites: "收藏夹",
-    group_archive: "归档",
     label_eh_site: "E-Hentai 站点",
     label_public_base_url: "外部访问 URL",
     label_pse_page_base: "PSE 页码起始值",
@@ -945,8 +944,6 @@ export default {
     label_comments_enabled: "评论",
     label_image_cache_enabled: "图片缓存",
     label_cache_max_gb: "图片缓存上限 / GB",
-    label_archive_update_interval_days: "归档检查周期 / 天",
-    label_archive_auto_update: "自动更新归档",
     locked_reason_ipb: "IPB_MEMBER_ID / IPB_PASS_HASH 环境变量控制此项。",
     locked_reason_env: "{env} 环境变量控制此项。",
     groups: {
@@ -968,8 +965,6 @@ export default {
       comments_enabled: "画廊评论",
       image_cache_enabled: "图片缓存",
       cache_max_gb: "图片缓存上限 / GB",
-      archive_update_interval_days: "归档检查周期 / 天",
-      archive_auto_update: "自动更新归档",
     },
     locked_reason: "{env} 环境变量控制此项。",
     credentials_locked_reason:

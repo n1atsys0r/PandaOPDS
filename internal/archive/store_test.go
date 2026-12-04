@@ -555,3 +555,51 @@ func TestResetToUnarchivedCleansVersionPayloadsAndRetainsRootCatalog(t *testing.
 		t.Fatalf("restarted reset entry=%#v", got)
 	}
 }
+
+func TestMarkSupersededRecordsSuccessorOnlyForOlderShelves(t *testing.T) {
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Upsert(11, "root-token", map[string]any{"status": "ready"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteMetadata(11, "root-token", map[string]any{"gid": 11, "token": "root-token", "title": "Stable", "rating": float64(4)}); err != nil {
+		t.Fatal(err)
+	}
+	if marked, err := store.MarkSuperseded(11, "root-token", eh.GalleryRef{GID: 5, Token: "older"}); marked || err != nil {
+		t.Fatalf("reversed lineage marked=%t err=%v", marked, err)
+	}
+	if err := store.CanAddVersion(11, "root-token", 12, "next"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Upsert(12, "next", map[string]any{"root_gid": 11, "root_token": "root-token", "is_version_update": true, "status": "ready"}); err != nil {
+		t.Fatal(err)
+	}
+	if marked, err := store.MarkSuperseded(11, "root-token", eh.GalleryRef{GID: 12, Token: "next"}); marked || err != nil {
+		t.Fatalf("same-shelf target marked=%t err=%v", marked, err)
+	}
+	if _, err := store.Upsert(20, "newer", map[string]any{"status": "ready"}); err != nil {
+		t.Fatal(err)
+	}
+	marked, err := store.MarkSuperseded(11, "root-token", eh.GalleryRef{GID: 20, Token: "NEWER"})
+	if err != nil || !marked {
+		t.Fatalf("mark superseded=%t err=%v", marked, err)
+	}
+	if target, ok := store.SupersededBy(11, "root-token"); !ok || target.GID != 20 || target.Token != "newer" {
+		t.Fatalf("superseded target=%#v ok=%t", target, ok)
+	}
+	if gid, token := store.CurrentUpdate(11, "root-token"); gid != 20 || token != "newer" {
+		t.Fatalf("current update=(%d,%q)", gid, token)
+	}
+	snapshot, found := store.GetMetadataSnapshot(11, "root-token")
+	if !found || snapshot["title"] != "Stable" || snapshot["rating"] != float64(4) || snapshot["current_gid"] != float64(20) || snapshot["current_key"] != "newer" {
+		t.Fatalf("mark changed unrelated snapshot fields: %#v found=%t", snapshot, found)
+	}
+	if marked, err := store.MarkSuperseded(11, "root-token", eh.GalleryRef{GID: 20, Token: "newer"}); marked || err != nil {
+		t.Fatalf("repeat mark=%t err=%v", marked, err)
+	}
+	if count, _ := store.SupersededStats(); count != 1 {
+		t.Fatalf("superseded shelf count=%d, want 1", count)
+	}
+}

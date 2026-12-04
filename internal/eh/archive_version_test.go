@@ -89,3 +89,25 @@ func TestArchivedGalleriesKeepRootIdentityAndActiveVersion(t *testing.T) {
 		t.Fatalf("archive metadata = %#v", item)
 	}
 }
+
+type supersededArchiveFixture struct{ switchedArchiveFixture }
+
+func (supersededArchiveFixture) GetMetadataSnapshot(gid int, token string) (map[string]any, bool) {
+	if gid != 20 || token != "new" {
+		return nil, false
+	}
+	return map[string]any{"title": "Active title", "category": "Manga", "current_gid": float64(30), "current_key": "latest"}, true
+}
+
+func TestSwitchedArchiveSnapshotAdvertisesRecordedSuccessor(t *testing.T) {
+	s := NewService(config.Settings{}, noArchiveNetwork{})
+	defer s.Close()
+	s.AttachArchive(supersededArchiveFixture{})
+	d, err := s.GetDetail(context.Background(), 10, "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.NewerVersions) != 1 || d.NewerVersions[0].GID != 30 || d.NewerVersions[0].Token != "latest" {
+		t.Fatalf("newer versions = %#v", d.NewerVersions)
+	}
+}

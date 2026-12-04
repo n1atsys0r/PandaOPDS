@@ -513,6 +513,13 @@ func detailFromSnapshot(snap map[string]any, count int) DetailPageInfo {
 	if d.ImageCount > 0 {
 		d.PageCount = (d.ImageCount + 19) / 20
 	}
+	// The archive snapshot records gdata's successor identity, so an offline
+	// shelf can still advertise that a newer version exists.
+	if targetGID := toInt(snap["current_gid"]); targetGID > 0 {
+		if targetToken := toString(snap["current_key"]); targetToken != "" {
+			d.NewerVersions = []GalleryVersion{{GID: targetGID, Token: targetToken, Title: d.Title}}
+		}
+	}
 	return d
 }
 func languageFromTags(tags []GalleryTag) string {

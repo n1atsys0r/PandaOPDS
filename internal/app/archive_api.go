@@ -93,6 +93,9 @@ func (s *Server) addArchiveUpdate(entry map[string]any, gid int, token string) {
 	if target, ok := s.archiveUpdateTarget(gid, token); ok {
 		entry["update_available"] = map[string]any{"gid": target.GID, "token": target.Token}
 	}
+	if target, ok := s.Store.SupersededBy(gid, token); ok {
+		entry["superseded_by"] = map[string]any{"gid": target.GID, "token": target.Token}
+	}
 }
 func gidInt(v any) int {
 	switch x := v.(type) {

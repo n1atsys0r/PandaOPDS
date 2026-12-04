@@ -39,12 +39,32 @@ type Manager struct {
 	ctx                 context.Context
 	cancel              context.CancelFunc
 	availabilityChanged func()
+	ingestHook          func(gid int, token string)
 }
 
 func (m *Manager) SetAvailabilityHook(fn func()) {
 	m.mu.Lock()
 	m.availabilityChanged = fn
 	m.mu.Unlock()
+}
+
+// SetIngestHook registers a callback that runs once an archive payload has
+// actually landed: a new shelf became ready, a version update was activated, or
+// an explicit metadata refresh succeeded. The callback must not block archive
+// progress; it only reads state that is already local.
+func (m *Manager) SetIngestHook(fn func(gid int, token string)) {
+	m.mu.Lock()
+	m.ingestHook = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) notifyIngested(gid int, token string) {
+	m.mu.Lock()
+	fn := m.ingestHook
+	m.mu.Unlock()
+	if fn != nil {
+		fn(gid, token)
+	}
 }
 func (m *Manager) notifyAvailabilityChanged() {
 	m.mu.Lock()
@@ -812,6 +832,7 @@ func (m *Manager) run(ctx context.Context, gid int, token string, done chan stru
 	if snapshotErr != nil {
 		_, _ = m.snapshot(ctx, gid, token, true)
 	}
+	m.notifyIngested(gid, token)
 }
 
 func (m *Manager) activateVersionUpdate(ctx context.Context, rootGID int, rootToken string, gid int, token string) {
@@ -830,6 +851,7 @@ func (m *Manager) activateVersionUpdate(ctx context.Context, rootGID int, rootTo
 		_, _ = m.Store.Upsert(gid, token, map[string]any{"activation_error": err.Error(), "error": err.Error()})
 	} else {
 		m.notifyAvailabilityChanged()
+		m.notifyIngested(gid, token)
 	}
 }
 func (m *Manager) awaitReady(ctx context.Context, gid int, token string) error {
@@ -1248,7 +1270,14 @@ func (m *Manager) Snapshot(ctx context.Context, gid int, token string, force boo
 	if rootGID, rootToken, ok := m.Store.RootIdentity(gid, token); ok && rootGID == gid && rootToken == token {
 		gid, token = m.Store.ResolveActive(gid, token)
 	}
-	return m.snapshot(ctx, gid, token, force)
+	v, err := m.snapshot(ctx, gid, token, force)
+	if err != nil {
+		return nil, err
+	}
+	if force {
+		m.notifyIngested(gid, token)
+	}
+	return v, nil
 }
 func (m *Manager) snapshot(ctx context.Context, gid int, token string, force bool) (map[string]any, error) {
 	payload, cover, hasCover, coverMime, err := m.captureSnapshot(ctx, gid, token, force)

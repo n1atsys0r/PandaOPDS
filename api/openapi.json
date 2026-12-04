@@ -4921,21 +4921,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "archive_update_interval_days": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "minimum": 0,
-                    "description": "Archive version check interval in days. The default is 7, 0 disables periodic checks, and null resets the default. Stored in settings.toml."
-                  },
-                  "archive_auto_update": {
-                    "type": [
-                      "boolean",
-                      "null"
-                    ],
-                    "description": "Automatically download newer archive versions, which may spend GP. Defaults to false. Stored in settings.toml."
-                  }
                 },
                 "additionalProperties": true
               }
@@ -6278,8 +6263,10 @@
                 "available",
                 "missing",
                 "invalid",
+                "superseded",
                 "all"
-              ]
+              ],
+              "description": "superseded matches stored archives whose newer version is also archived locally; those records stay visible under available as well."
             }
           }
         ]
@@ -7598,6 +7585,22 @@
               }
             }
           },
+          "superseded_by": {
+            "type": "object",
+            "description": "Newer archived version recorded for this shelf. The stored archive is kept and remains readable; this is a lineage marker only.",
+            "required": [
+              "gid",
+              "token"
+            ],
+            "properties": {
+              "gid": {
+                "type": "integer"
+              },
+              "token": {
+                "type": "string"
+              }
+            }
+          },
           "version_update": {
             "type": "object",
             "description": "Progress or failure of the latest attempted gallery version update.",
@@ -8650,6 +8653,22 @@
           "progression_url": {
             "type": "string"
           },
+          "superseded_by": {
+            "type": "object",
+            "description": "Newer archived version recorded for this archive shelf. The file stays available.",
+            "required": [
+              "gid",
+              "token"
+            ],
+            "properties": {
+              "gid": {
+                "type": "integer"
+              },
+              "token": {
+                "type": "string"
+              }
+            }
+          },
           "manifest_url": {
             "type": "string"
           },
@@ -8698,6 +8717,14 @@
           },
           "per_page": {
             "type": "integer"
+          },
+          "superseded_total": {
+            "type": "integer",
+            "description": "Present when status=superseded: number of archived shelves marked as superseded."
+          },
+          "reclaimable_bytes": {
+            "type": "integer",
+            "description": "Present when status=superseded: local archive bytes that deleting those shelves would reclaim. Nothing is deleted automatically."
           }
         },
         "required": [

@@ -88,7 +88,7 @@ func TestLocalDocumentHTTPAndProgressionRoutes(t *testing.T) {
 	}
 	id := items[0].ID
 	mux := http.NewServeMux()
-	RegisterDocumentRoutes(mux, docs, feed.Builder{Settings: config.Settings{PSEPageBase: 1, PublicBaseURL: "https://reader.example/prefix"}})
+	RegisterDocumentRoutes(mux, docs, feed.Builder{Settings: config.Settings{PSEPageBase: 1, PublicBaseURL: "https://reader.example/prefix"}}, DocumentArchiveHooks{})
 	list := httptest.NewRecorder()
 	mux.ServeHTTP(list, httptest.NewRequest(http.MethodGet, "/api/documents?page=1&per_page=10&linked=unlinked", nil))
 	if list.Code != 200 {
@@ -334,7 +334,7 @@ func TestManifestReadsChangedPathAndAllowsExplicitInvalidRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	RegisterDocumentRoutes(mux, docs, feed.Builder{Settings: config.Settings{PSEPageBase: 1}})
+	RegisterDocumentRoutes(mux, docs, feed.Builder{Settings: config.Settings{PSEPageBase: 1}}, DocumentArchiveHooks{})
 	var stale string
 	if err = db.QueryRow(`SELECT id FROM documents WHERE archive_path='stale.cbz'`).Scan(&stale); err != nil {
 		t.Fatal(err)
@@ -470,7 +470,7 @@ func TestLegacyArchiveLinkKeepsEHProgressAndSQLiteCoverOnDocumentHTTP(t *testing
 	defer progressStore.Close()
 	server := &Server{Progression: progressStore}
 	mux := http.NewServeMux()
-	RegisterDocumentRoutes(mux, docs, feed.Builder{Settings: config.Settings{}})
+	RegisterDocumentRoutes(mux, docs, feed.Builder{Settings: config.Settings{}}, DocumentArchiveHooks{})
 	mux.HandleFunc("/opds/progression/{gid}/{token}", server.progressionHandler)
 	get := httptest.NewRecorder()
 	mux.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/api/documents/"+id, nil))
@@ -627,7 +627,7 @@ func TestManifestRejectsCorruptCandidateAndRecordsInvalid(t *testing.T) {
 	}
 	id := mustFirstDocumentID(t, docs)
 	mux := http.NewServeMux()
-	RegisterDocumentRoutes(mux, docs, feed.Builder{Settings: config.Settings{}})
+	RegisterDocumentRoutes(mux, docs, feed.Builder{Settings: config.Settings{}}, DocumentArchiveHooks{})
 	response := httptest.NewRecorder()
 	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/opds/v2.0/documents/"+id+"/manifest", nil))
 	if response.Code != http.StatusUnprocessableEntity {

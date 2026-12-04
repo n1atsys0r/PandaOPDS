@@ -136,7 +136,7 @@ func TestDocumentManifestTranslatesSubjects(t *testing.T) {
 	builder := translatedBuilder(t, settings)
 
 	mux := http.NewServeMux()
-	RegisterDocumentRoutes(mux, docs, builder)
+	RegisterDocumentRoutes(mux, docs, builder, DocumentArchiveHooks{})
 	recorder := httptest.NewRecorder()
 	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/opds/v2.0/documents/"+id+"/manifest", nil))
 	if recorder.Code != http.StatusOK {

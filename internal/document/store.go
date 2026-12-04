@@ -842,6 +842,11 @@ func (s *Store) List(ctx context.Context, page, perPage int, status, linked stri
 	where, args := []string{}, []any{}
 	if status == "all" {
 		// Diagnostic views intentionally include every persisted state.
+	} else if status == "superseded" {
+		// Cross-cutting view: a locally stored archive whose successor is also
+		// archived here. The payload still exists, so this does not replace the
+		// "available" view.
+		where = append(where, `d.status='available' AND EXISTS(SELECT 1 FROM archive_versions av JOIN archive_works aw ON aw.id=av.work_id WHERE av.publication_id=d.publication_id AND json_extract(aw.raw_state_json,'$.superseded_by.gid') IS NOT NULL)`)
 	} else if status != "" {
 		where = append(where, "status=?")
 		args = append(args, status)
@@ -858,7 +863,7 @@ func (s *Store) List(ctx context.Context, page, perPage int, status, linked stri
 		clause = " WHERE " + strings.Join(where, " AND ")
 	}
 	var total int
-	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM documents"+clause, args...).Scan(&total); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM documents d"+clause, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	start := (page - 1) * perPage

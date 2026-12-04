@@ -22,16 +22,23 @@ import (
 	"pandaopds/internal/feed"
 )
 
+// DocumentArchiveHooks exposes archive-side lineage facts to the document API
+// so the archive list can flag superseded shelves without extra lookups.
+type DocumentArchiveHooks struct {
+	SupersededBy func(gid int, token string) (eh.GalleryRef, bool)
+	Superseded   func() (int, int64)
+}
+
 // RegisterDocumentRoutes installs the local-document API and offline reading
 // routes on the server mux.
-func RegisterDocumentRoutes(mux *http.ServeMux, store *document.Store, builder feed.Builder) {
+func RegisterDocumentRoutes(mux *http.ServeMux, store *document.Store, builder feed.Builder, hooks DocumentArchiveHooks) {
 	if mux == nil || store == nil {
 		return
 	}
 	settings := builder.Settings
-	mux.HandleFunc("GET /api/documents", func(w http.ResponseWriter, r *http.Request) { documentList(w, r, store) })
-	mux.HandleFunc("GET /api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { documentGet(w, r, store, settings) })
-	mux.HandleFunc("POST /api/documents/{id}/associate", func(w http.ResponseWriter, r *http.Request) { documentAssociate(w, r, store) })
+	mux.HandleFunc("GET /api/documents", func(w http.ResponseWriter, r *http.Request) { documentList(w, r, store, hooks) })
+	mux.HandleFunc("GET /api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { documentGet(w, r, store, settings, hooks) })
+	mux.HandleFunc("POST /api/documents/{id}/associate", func(w http.ResponseWriter, r *http.Request) { documentAssociate(w, r, store, hooks) })
 	mux.HandleFunc("DELETE /api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { documentDelete(w, r, store) })
 	mux.HandleFunc("DELETE /api/documents/{id}/record", func(w http.ResponseWriter, r *http.Request) { documentPurgeMissing(w, r, store) })
 	mux.HandleFunc("GET /opds/v2.0/documents/{id}/manifest", func(w http.ResponseWriter, r *http.Request) { documentManifest(w, r, store, builder) })
@@ -40,17 +47,18 @@ func RegisterDocumentRoutes(mux *http.ServeMux, store *document.Store, builder f
 	mux.HandleFunc("/opds/progression/documents/{id}", func(w http.ResponseWriter, r *http.Request) { documentProgression(w, r, store) })
 }
 
-func documentList(w http.ResponseWriter, r *http.Request, store *document.Store) {
+func documentList(w http.ResponseWriter, r *http.Request, store *document.Store, hooks DocumentArchiveHooks) {
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	per, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
-	items, total, err := store.List(r.Context(), page, per, r.URL.Query().Get("status"), r.URL.Query().Get("linked"))
+	status := r.URL.Query().Get("status")
+	items, total, err := store.List(r.Context(), page, per, status, r.URL.Query().Get("linked"))
 	if err != nil {
 		writeJSON(w, 500, map[string]any{"detail": "could not list local documents"})
 		return
 	}
 	result := make([]map[string]any, 0, len(items))
 	for i := range items {
-		result = append(result, decorateDocument(r, items[i], store))
+		result = append(result, decorateDocument(r, items[i], store, hooks))
 	}
 	if page < 1 {
 		page = 1
@@ -61,17 +69,25 @@ func documentList(w http.ResponseWriter, r *http.Request, store *document.Store)
 	if per > 200 {
 		per = 200
 	}
-	writeJSON(w, 200, map[string]any{"items": result, "total": total, "page": page, "per_page": per})
+	body := map[string]any{"items": result, "total": total, "page": page, "per_page": per}
+	// Superseded archives still hold a payload; report what deleting them would
+	// reclaim so the user can decide explicitly.
+	if status == "superseded" && hooks.Superseded != nil {
+		count, bytes := hooks.Superseded()
+		body["superseded_total"] = count
+		body["reclaimable_bytes"] = bytes
+	}
+	writeJSON(w, 200, body)
 }
-func documentGet(w http.ResponseWriter, r *http.Request, store *document.Store, settings config.Settings) {
+func documentGet(w http.ResponseWriter, r *http.Request, store *document.Store, settings config.Settings, hooks DocumentArchiveHooks) {
 	d, err := store.Get(r.Context(), r.PathValue("id"))
 	if err != nil {
 		writeDocumentError(w, r.PathValue("id"), err)
 		return
 	}
-	writeJSON(w, 200, decorateDocument(r, d, store))
+	writeJSON(w, 200, decorateDocument(r, d, store, hooks))
 }
-func documentAssociate(w http.ResponseWriter, r *http.Request, store *document.Store) {
+func documentAssociate(w http.ResponseWriter, r *http.Request, store *document.Store, hooks DocumentArchiveHooks) {
 	var body struct {
 		GID   int    `json:"gid"`
 		Token string `json:"token"`
@@ -90,7 +106,7 @@ func documentAssociate(w http.ResponseWriter, r *http.Request, store *document.S
 		}
 		return
 	}
-	documentGet(w, r, store, config.Settings{})
+	documentGet(w, r, store, config.Settings{}, hooks)
 }
 func documentDelete(w http.ResponseWriter, r *http.Request, store *document.Store) {
 	if err := store.Delete(r.Context(), r.PathValue("id")); err != nil {
@@ -115,7 +131,7 @@ func documentPurgeMissing(w http.ResponseWriter, r *http.Request, store *documen
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-func decorateDocument(r *http.Request, d document.Document, store *document.Store) map[string]any {
+func decorateDocument(r *http.Request, d document.Document, store *document.Store, hooks DocumentArchiveHooks) map[string]any {
 	progressionURL := documentProgressionURL(d)
 	out := map[string]any{"id": d.ID, "title": d.Title, "path": d.Path, "format": d.Format, "status": d.Status, "size": d.Size, "page_count": d.PageCount, "created_at": d.CreatedAt, "updated_at": d.UpdatedAt, "manifest_url": "/opds/v2.0/documents/" + url.PathEscape(d.ID) + "/manifest", "association_source": d.AssociationSource, "progression_url": progressionURL}
 	if _, ok := cachedCoverMIME(r.Context(), d, store); ok {
@@ -124,6 +140,11 @@ func decorateDocument(r *http.Request, d document.Document, store *document.Stor
 	if d.GID != nil {
 		out["gid"] = *d.GID
 		out["token"] = d.Token
+		if hooks.SupersededBy != nil {
+			if target, ok := hooks.SupersededBy(*d.GID, d.Token); ok {
+				out["superseded_by"] = map[string]any{"gid": target.GID, "token": target.Token}
+			}
+		}
 	}
 	if d.MissingAt != nil {
 		out["missing_at"] = d.MissingAt

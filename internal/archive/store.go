@@ -1634,59 +1634,180 @@ func (s *Store) UpdateVersionLinks(gid int, token string, metadata eh.GalleryMet
 	if metadata.GID != activeGID || metadata.Token != activeToken {
 		return nil
 	}
+	if _, ok := s.metadataPathLocked(rec, activeGID, activeToken); !ok {
+		return nil
+	}
+	seed := map[string]any{}
+	b, _ := json.Marshal(metadata)
+	_ = json.Unmarshal(b, &seed)
+	_, err := s.mergeActiveMetadataLocked(rec, seed, map[string]any{
+		"parent_gid": metadata.ParentGID, "parent_key": metadata.ParentKey,
+		"first_gid": metadata.FirstGID, "first_key": metadata.FirstKey,
+		"current_gid": metadata.CurrentGID, "current_key": metadata.CurrentKey,
+	})
+	return err
+}
+
+// mergeActiveMetadataLocked merges fields into the active version's metadata
+// snapshot and persists it. An empty snapshot is seeded from seed when given.
+// Callers must hold s.mu; the shelf and its active identity are re-validated.
+func (s *Store) mergeActiveMetadataLocked(rec *rootRecord, seed, fields map[string]any) (map[string]any, error) {
+	activeGID, activeToken := s.activeIdentity(rec)
 	path, ok := s.metadataPathLocked(rec, activeGID, activeToken)
 	if !ok {
-		return nil
+		return nil, errors.New("archive metadata identity is not the active archive version")
+	}
+	seedSnapshot := func() map[string]any {
+		current := map[string]any{}
+		for k, v := range seed {
+			current[k] = v
+		}
+		current["gid"], current["token"] = activeGID, activeToken
+		current["saved_at"] = float64(time.Now().Unix())
+		return current
 	}
 	if s.db != nil {
 		current, err := s.readPublicationMetadataLocked(activeGID, activeToken)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(current) == 0 {
-			b, _ := json.Marshal(metadata)
-			_ = json.Unmarshal(b, &current)
-			current["gid"], current["token"] = activeGID, activeToken
-			current["saved_at"] = float64(time.Now().Unix())
+			current = seedSnapshot()
 		}
-		current["parent_gid"], current["parent_key"] = metadata.ParentGID, metadata.ParentKey
-		current["first_gid"], current["first_key"] = metadata.FirstGID, metadata.FirstKey
-		current["current_gid"], current["current_key"] = metadata.CurrentGID, metadata.CurrentKey
+		for k, v := range fields {
+			current[k] = v
+		}
 		b, err := json.Marshal(current)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		_, err = s.db.Exec(`UPDATE publications SET metadata_json=?,updated_at=? WHERE provider='eh' AND gid=? AND token=?`, string(b), time.Now().UTC().Format(time.RFC3339Nano), activeGID, strings.ToLower(activeToken))
-		return err
+		return current, err
 	}
 	current := map[string]any{}
 	if b, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(b, &current)
 	}
 	if len(current) == 0 {
-		b, _ := json.Marshal(metadata)
-		_ = json.Unmarshal(b, &current)
-		current["gid"], current["token"] = activeGID, activeToken
-		current["saved_at"] = float64(time.Now().Unix())
+		current = seedSnapshot()
 	}
-	current["parent_gid"], current["parent_key"] = metadata.ParentGID, metadata.ParentKey
-	current["first_gid"], current["first_key"] = metadata.FirstGID, metadata.FirstKey
-	current["current_gid"], current["current_key"] = metadata.CurrentGID, metadata.CurrentKey
+	for k, v := range fields {
+		current[k] = v
+	}
 	if !s.flatOwnedLocked(rec) {
-		return errors.New("archive root ownership conflict")
+		return nil, errors.New("archive root ownership conflict")
 	}
 	if err := s.writeDirtyMarker(); err != nil {
-		return err
+		return nil, err
 	}
 	b, err := json.MarshalIndent(current, "", "  ")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err = s.writeAtomic(path, b); err != nil {
-		return err
+		return nil, err
 	}
 	s.scheduleIndexSnapshotLocked()
-	return nil
+	return current, nil
+}
+
+// MarkSuperseded records that target is the successor of this shelf. The
+// evidence is heuristic (gdata lineage), so reversed or same-shelf targets are
+// ignored instead of reported as errors.
+func (s *Store) MarkSuperseded(rootGID int, rootToken string, target eh.GalleryRef) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rec := s.rootLocked(rootGID, rootToken)
+	if rec == nil || rec.key != key(rootGID, rootToken) {
+		return false, nil
+	}
+	if target.GID <= 0 || target.Token == "" {
+		return false, nil
+	}
+	target.Token = strings.ToLower(target.Token)
+	activeGID, _ := s.activeIdentity(rec)
+	if target.GID <= activeGID {
+		return false, nil
+	}
+	if owner := s.rootLocked(target.GID, target.Token); owner != nil && owner.key == rec.key {
+		return false, nil
+	}
+	if current, ok := supersededRef(rec.meta); ok && current.GID == target.GID && current.Token == target.Token {
+		return false, nil
+	}
+	if s.db != nil {
+		if err := s.rejectPendingDeleteIntentLocked(rec); err != nil {
+			return false, err
+		}
+	}
+	if _, err := s.mergeActiveMetadataLocked(rec, nil, map[string]any{"current_gid": target.GID, "current_key": target.Token}); err != nil {
+		return false, err
+	}
+	oldMeta := cloneMap(rec.meta)
+	rec.meta["superseded_by"] = map[string]any{"gid": target.GID, "token": target.Token}
+	rec.meta["superseded_at"] = float64(time.Now().Unix())
+	if err := s.persistLocked(rec); err != nil {
+		rec.meta = oldMeta
+		return false, err
+	}
+	return true, nil
+}
+
+// SupersededBy reports the archived successor recorded for this shelf.
+func (s *Store) SupersededBy(gid int, token string) (eh.GalleryRef, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rec := s.rootLocked(gid, token)
+	if rec == nil {
+		return eh.GalleryRef{}, false
+	}
+	return supersededRef(rec.meta)
+}
+
+// SupersededStats counts shelves marked as superseded and the local archive
+// bytes they still occupy. It is an advisory hint; nothing is deleted.
+func (s *Store) SupersededStats() (int, int64) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	count := 0
+	var bytes int64
+	for _, rec := range s.roots {
+		if !s.flatOwnedLocked(rec) {
+			continue
+		}
+		if _, ok := supersededRef(rec.meta); !ok {
+			continue
+		}
+		count++
+		versions := versionRecords(rec.meta)
+		if len(versions) == 0 {
+			bytes += toInt64(rec.meta["bytes"]) + toInt64(rec.meta["total_bytes"])
+			continue
+		}
+		for _, state := range versions {
+			if toString(state["status"]) != "ready" {
+				continue
+			}
+			size := toInt64(state["archive_size"])
+			if size == 0 {
+				size = toInt64(state["bytes"])
+			}
+			bytes += size
+		}
+	}
+	return count, bytes
+}
+
+func supersededRef(meta map[string]any) (eh.GalleryRef, bool) {
+	m, _ := meta["superseded_by"].(map[string]any)
+	if m == nil {
+		return eh.GalleryRef{}, false
+	}
+	gid, token := toInt(m["gid"]), strings.ToLower(toString(m["token"]))
+	if gid <= 0 || token == "" {
+		return eh.GalleryRef{}, false
+	}
+	return eh.GalleryRef{GID: gid, Token: token}, true
 }
 
 func (s *Store) CanAddVersion(rootGID int, rootToken string, targetGID int, targetToken string) error {

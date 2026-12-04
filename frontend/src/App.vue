@@ -204,10 +204,6 @@ const groups = computed(() => {
       "image_cache_enabled",
       "cache_max_gb",
     ],
-    [t("config.group_archive")]: [
-      "archive_update_interval_days",
-      "archive_auto_update",
-    ],
   };
   return Object.entries(map)
     .map(([title, keys]) => ({
@@ -232,10 +228,6 @@ const labels = new Proxy(
         comments_enabled: t("config.label_comments_enabled"),
         image_cache_enabled: t("config.label_image_cache_enabled"),
         cache_max_gb: t("config.label_cache_max_gb"),
-        archive_update_interval_days: t(
-          "config.label_archive_update_interval_days",
-        ),
-        archive_auto_update: t("config.label_archive_auto_update"),
       };
       return map[k] || k;
     },
@@ -243,12 +235,9 @@ const labels = new Proxy(
 );
 const secret = (k) => ["ipb_member_id", "ipb_pass_hash", "igneous"].includes(k);
 const boolean = (k) =>
-  [
-    "tag_translation_enabled",
-    "comments_enabled",
-    "image_cache_enabled",
-    "archive_auto_update",
-  ].includes(k) || typeof s.config.value?.fields?.[k]?.active === "boolean";
+  ["tag_translation_enabled", "comments_enabled", "image_cache_enabled"].includes(
+    k,
+  ) || typeof s.config.value?.fields?.[k]?.active === "boolean";
 const edit = (k, v) => s.setField(k, v);
 const lockedReason = (key) => {
   if (key === "ipb_member_id" || key === "ipb_pass_hash")
@@ -1099,12 +1088,6 @@ async function handleQuoteArchive(a) {
                           ? t("config.source_file")
                           : t("config.source_default")
                   }}</small>
-                  <small v-if="key === 'archive_update_interval_days'">{{
-                    t("config.hint_archive_update_interval_days")
-                  }}</small>
-                  <small v-if="key === 'archive_auto_update'">{{
-                    t("config.hint_archive_auto_update")
-                  }}</small>
                 </div>
                 <div class="control">
                   <label v-if="boolean(key)" class="switch"
@@ -1186,18 +1169,9 @@ async function handleQuoteArchive(a) {
                     :type="
                       secret(key)
                         ? 'password'
-                        : key === 'cache_max_gb' ||
-                            key === 'archive_update_interval_days'
+                        : key === 'cache_max_gb'
                           ? 'number'
                           : 'text'
-                    "
-                    :min="
-                      ['archive_update_interval_days'].includes(key)
-                        ? 0
-                        : undefined
-                    "
-                    :step="
-                      key === 'archive_update_interval_days' ? 1 : undefined
                     "
                     :model-value="s.form.value[key] ?? ''"
                     :placeholder="

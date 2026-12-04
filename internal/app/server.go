@@ -53,8 +53,6 @@ type Server struct {
 	editMu        sync.Mutex
 	editKey       []byte
 
-	stopArchiveUpdates   context.CancelFunc
-	archiveUpdatesDone   chan struct{}
 	archiveScanMu        sync.RWMutex
 	archiveScan          ArchiveScanJob
 	archiveScanDone      chan struct{}
@@ -196,6 +194,7 @@ func New(settings config.Settings, logger *log.Logger) (*Server, error) {
 		return documents.ManagedArchiveAllowed(ctx, filepath.ToSlash(rel), gid, token)
 	})
 	s.Archives.SetAvailabilityHook(s.refreshProgressionArchiveIndex)
+	s.Archives.SetIngestHook(s.ingestLineage)
 	rolled := s.Archives.RecoverInterruptedUpgrades()
 	if rolled > 0 && logger != nil {
 		logger.Printf("archive startup: rolled back %d interrupted tier upgrade(s)", rolled)
@@ -237,7 +236,6 @@ func New(settings config.Settings, logger *log.Logger) (*Server, error) {
 	// Local archive indexing is explicit; dispatch must not wait for an
 	// archive-wide scan that would open user ZIP payloads during startup.
 	s.Subscriptions.EnableDispatch()
-	s.startArchiveVersionChecks()
 	s.register()
 	return s, nil
 }
@@ -248,10 +246,6 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) Close() error {
 	if s.Subscriptions != nil {
 		s.Subscriptions.Stop()
-	}
-	if s.stopArchiveUpdates != nil {
-		s.stopArchiveUpdates()
-		<-s.archiveUpdatesDone
 	}
 	s.archiveScanMu.RLock()
 	scanDone := s.archiveScanDone
@@ -317,7 +311,7 @@ func (s *Server) register() {
 	m.HandleFunc("GET /api/archive", s.archiveList)
 	m.HandleFunc("GET /api/archive/import/scan", s.archiveScanStatus)
 	m.HandleFunc("POST /api/archive/import/scan", s.startArchiveScan)
-	RegisterDocumentRoutes(m, s.Documents, s.builder())
+	RegisterDocumentRoutes(m, s.Documents, s.builder(), DocumentArchiveHooks{SupersededBy: s.Store.SupersededBy, Superseded: s.Store.SupersededStats})
 	RegisterSubscriptionRoutes(m, s.Subscriptions)
 	m.HandleFunc("GET /api/archive/{gid}/{token}/quote", s.archiveQuote)
 	m.HandleFunc("POST /api/archive/{gid}/{token}/start", s.archiveStart)

@@ -60,6 +60,8 @@ const perPage = 50;
 const linked = ref("all");
 const status = ref("all");
 const filterText = ref("");
+const supersededTotal = ref(0);
+const reclaimableBytes = ref(0);
 const loading = ref(false);
 const error = ref("");
 const scan = ref(null);
@@ -70,6 +72,18 @@ const associateInput = ref("");
 const association = ref({ gid: "", token: "" });
 const createArchiveDialogOpen = ref(false);
 const pages = computed(() => Math.max(1, Math.ceil(total.value / perPage)));
+const reclaimableText = computed(() => {
+  const bytes = reclaimableBytes.value;
+  if (!bytes) return "0 MB";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(unit > 1 ? 1 : 0)} ${units[unit]}`;
+});
 const displayedDocuments = computed(() => {
   const q = filterText.value.trim().toLowerCase();
   if (!q) return documents.value;
@@ -106,6 +120,8 @@ async function loadDocuments() {
     if (request !== documentRequest) return;
     documents.value = data.items || [];
     total.value = Number(data.total || 0);
+    supersededTotal.value = Number(data.superseded_total || 0);
+    reclaimableBytes.value = Number(data.reclaimable_bytes || 0);
   } catch (e) {
     if (request === documentRequest) error.value = e.message;
   } finally {
@@ -443,7 +459,7 @@ function getDiagnosticLabel(reason) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem
-              v-for="tab in ['all', 'available', 'missing', 'invalid']"
+              v-for="tab in ['all', 'available', 'missing', 'invalid', 'superseded']"
               :key="tab"
               :value="tab"
             >
@@ -453,6 +469,21 @@ function getDiagnosticLabel(reason) {
         </Select>
       </div>
     </div>
+
+    <Alert
+      v-if="status === 'superseded'"
+      class="border-border/60 bg-muted/30"
+    >
+      <Info class="h-4 w-4" />
+      <AlertDescription class="text-xs">
+        {{
+          t("documents.superseded_notice", {
+            count: supersededTotal,
+            size: reclaimableText,
+          })
+        }}
+      </AlertDescription>
+    </Alert>
 
     <div
       v-if="loading"

@@ -212,6 +212,9 @@ export default {
     status_available: "Available",
     status_missing: "Missing file",
     status_invalid: "Invalid",
+    superseded_notice:
+      "{count} stored archives are superseded by a newer version. Deleting them would reclaim {size}; nothing is removed automatically.",
+    status_superseded: "Superseded",
     page_count_unknown: "Page count is read when first opened",
     read_error_missing_record: "The local document record does not exist.",
     read_error_file_missing:
@@ -952,10 +955,6 @@ export default {
     source_env: "Source: Environment variable",
     source_file: "Source: Config file",
     source_default: "Source: Default",
-    hint_archive_update_interval_days:
-      "0 disables periodic checks; only written to settings.toml.",
-    hint_archive_auto_update:
-      "When enabled, automatically purchases new archive versions which may consume GP; only written to settings.toml.",
     select_site: "Select site",
     select_pse_page_base: "Select page base",
     pse_page_base_1: "1-based (default)",
@@ -983,7 +982,6 @@ export default {
     group_auth: "Login Credentials",
     group_features: "Features & Cache",
     group_favorites: "Favorites",
-    group_archive: "Archives",
     label_eh_site: "E-Hentai Site",
     label_public_base_url: "Public Base URL",
     label_pse_page_base: "PSE Page Base",
@@ -992,8 +990,6 @@ export default {
     label_comments_enabled: "Comments",
     label_image_cache_enabled: "Image Cache",
     label_cache_max_gb: "Image Cache Limit (GB)",
-    label_archive_update_interval_days: "Archive Version Check Interval (days)",
-    label_archive_auto_update: "Auto Update Archives",
     locked_reason_ipb:
       "IPB_MEMBER_ID / IPB_PASS_HASH environment variables control this item.",
     locked_reason_env: "{env} environment variable controls this item.",
@@ -1016,8 +1012,6 @@ export default {
       comments_enabled: "Gallery Comments",
       image_cache_enabled: "Image Cache",
       cache_max_gb: "Image Cache Max (GB)",
-      archive_update_interval_days: "Archive Update Check Interval (days)",
-      archive_auto_update: "Auto Update Archives",
     },
     locked_reason: "Controlled by {env} environment variable.",
     credentials_locked_reason:
