@@ -58,7 +58,7 @@ Facet 栏目的 `type` 和 `query` 必须与顶层出版物栏目一致。每个
 
 ## 3. publication（条目/Item）元数据
 
-任意采集文档（首页 Latest、gallery feed、toplist feed、详情文档）中的单个条目。字段分两层：**标准层**（通用客户端直接消费）与**扩展层 `metadata` 内 `x:*` 前缀字段**（EH 专属扩展）。前缀由文档顶层内联 JSON-LD context 声明：`"context": ["https://readium.org/webpub-manifest/context.jsonld", {"x": "https://github.com/n1atsys0r/PandaOPDS/vocab#"}]`——通用客户端忽略未知成员，无需感知。
+任意采集文档（首页 Latest、gallery feed、toplist feed、详情文档）中的单个条目。字段分两层：**标准层**（通用客户端直接消费）与**扩展层 `metadata` 内 `x:*` 前缀字段**（EH 专属扩展）。文档顶层只声明标准 JSON-LD context：`"@context": "https://readium.org/webpub-manifest/context.jsonld"`；`x:*` 是不额外声明词汇表的普通成员名，通用客户端忽略未知成员，无需感知。**publication 自身不带 `context` 成员**——它不属于 OPDS 2.0 的 Publication 模型，严格校验的客户端（如 Stump）会因此拒绝整个 feed。
 
 ### 3.1 标准层
 
@@ -142,10 +142,6 @@ publication 保留 `/image/{activeGid}/{activeToken}/thumb` 的 `images[]` 封�
 
 ```json
 {
-  "context": [
-    "https://readium.org/webpub-manifest/context.jsonld",
-    { "x": "https://github.com/n1atsys0r/PandaOPDS/vocab#" }
-  ],
   "metadata": {
     "title": "Nejire",
     "identifier": "urn:ehentai:gallery:4113236:73634e0e9a",

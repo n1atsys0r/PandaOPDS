@@ -13,6 +13,7 @@ import (
 	"pandaopds/internal/archive"
 	"pandaopds/internal/config"
 	"pandaopds/internal/eh"
+	"pandaopds/internal/feed"
 	"pandaopds/internal/progression"
 )
 
@@ -264,5 +265,52 @@ func TestUnarchivedAndFailedEntriesUseOPDSOnlinePath(t *testing.T) {
 		if streamRec.Code != 200 || string(streamRec.Body.Bytes()) != string(imageBytes) {
 			t.Fatalf("stream for %s status=%d body=%q", tc.gid, streamRec.Code, streamRec.Body.String())
 		}
+	}
+}
+
+// Stump (and other strict OPDS 2.0 clients) type Publication.context as a
+// string; an array there invalidates the whole feed. Groups on the root feed
+// are the first place such clients hit that path.
+func TestRootV20GroupsOmitPublicationContext(t *testing.T) {
+	transport := homePreviewTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/" && r.URL.Query().Get("f_search") == "" {
+			return homePreviewResponse(r, `<html>session</html>`), nil
+		}
+		return homePreviewResponse(r, `<div class="gl1e"><a class="glink" href="/g/101/aaa/">Preview Item</a></div>`), nil
+	})
+	server := newHomePreviewServer(t, twoPreviewSections, transport)
+	response := httptest.NewRecorder()
+	server.rootV20(response, httptest.NewRequest(http.MethodGet, "/opds/v2.0", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("root status=%d body=%s", response.Code, response.Body.String())
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc["@context"] != feed.RWPMContext {
+		t.Fatalf("root @context=%v", doc["@context"])
+	}
+	groups, _ := doc["groups"].([]any)
+	sawPublication := false
+	for _, raw := range groups {
+		group, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		pubs, _ := group["publications"].([]any)
+		for _, rawPub := range pubs {
+			pub, ok := rawPub.(map[string]any)
+			if !ok {
+				continue
+			}
+			sawPublication = true
+			if _, ok := pub["context"]; ok {
+				t.Fatalf("group publication must not emit context: %s", response.Body.String())
+			}
+		}
+	}
+	if !sawPublication {
+		t.Fatalf("expected at least one group publication: %s", response.Body.String())
 	}
 }

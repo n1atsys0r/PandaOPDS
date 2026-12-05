@@ -186,3 +186,30 @@ func TestSubjectsLinkUnsplitTagTerm(t *testing.T) {
 		t.Fatalf("link href=%v", href)
 	}
 }
+
+// OPDS 2.0 has no `context` member on Publication; strict clients (e.g. Stump,
+// which types it as a string) reject the whole feed. The JSON-LD context, when
+// emitted, belongs on the document root as `@context`.
+func TestPublicationsOmitContextAndDocumentsDeclareRootContext(t *testing.T) {
+	count := 12
+	item := eh.GalleryListItem{GID: 42, Token: "token42", Title: "Fixture", PageCount: &count}
+	b := Builder{Settings: config.Settings{EHSite: "e-hentai"}}
+	pub := b.Publication(item, false)
+	if _, ok := pub["context"]; ok {
+		t.Fatalf("publication must not emit context: %#v", pub)
+	}
+	if _, ok := pub["@context"]; ok {
+		t.Fatalf("context belongs on the document root, not the publication: %#v", pub)
+	}
+
+	docs := map[string]map[string]any{
+		"acquisition":  b.Acquisition("Fixture", "urn:test", "/opds/v2.0/gallery", []map[string]any{pub}, "", nil),
+		"navigation":   b.NavigationDocument(nil, []map[string]any{{"metadata": map[string]any{"title": "Group"}, "publications": []map[string]any{pub}}}),
+		"navigation20": b.NavigationDocument([]map[string]any{{"title": "Latest", "href": "/opds/v2.0/gallery", "type": MIMEOPDSAcq}}, nil),
+	}
+	for name, doc := range docs {
+		if got := doc["@context"]; got != RWPMContext {
+			t.Fatalf("%s document @context=%v, want %q", name, got, RWPMContext)
+		}
+	}
+}

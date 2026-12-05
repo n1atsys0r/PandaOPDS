@@ -1591,7 +1591,6 @@ func (s *Server) manifest20(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"detail": "gallery page count unavailable; cannot build a Divina manifest"})
 		return
 	}
-	delete(pub, "context")
 	pub["@context"] = feed.RWPMContext
 	metadata := pub["metadata"].(map[string]any)
 	metadata["conformsTo"] = []string{feed.DivinaProfile}

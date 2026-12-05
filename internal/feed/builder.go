@@ -34,7 +34,6 @@ const (
 	MIMEProgression = "application/opds-progression+json"
 	RWPMContext     = "https://readium.org/webpub-manifest/context.jsonld"
 	DivinaProfile   = "https://readium.org/webpub-manifest/profiles/divina"
-	VocabularyIRI   = "https://github.com/n1atsys0r/PandaOPDS/vocab#"
 )
 
 type SubjectTranslator interface {
@@ -291,8 +290,6 @@ func (b Builder) publicationVersion(gid int, token string, activeGID int, active
 	}
 	links := b.PublicationLinksVersion(gid, token, activeGID, activeToken, title)
 	pub := map[string]any{"metadata": md, "links": links, "images": []map[string]string{{"href": b.Href(fmt.Sprintf("/image/%d/%s/thumb", activeGID, activeToken)), "type": "image/jpeg"}}}
-	// Preserve the legacy publication context convention on catalog and legacy routes.
-	pub["context"] = []any{RWPMContext, map[string]string{"x": VocabularyIRI}}
 	if detail && count > 0 {
 		reading := []map[string]any{}
 		for p := b.Settings.PSEPageBase; p < b.Settings.PSEPageBase+count; p++ {
@@ -327,7 +324,7 @@ func (b Builder) progressionLink(gid int, token string) map[string]any {
 	return b.Link(RelProgression, b.Href(fmt.Sprintf("/opds/progression/%d/%s", gid, token)), MIMEProgression, "Progression", props)
 }
 func (b Builder) NavigationDocument(nav []map[string]any, groups []map[string]any) map[string]any {
-	doc := map[string]any{"metadata": map[string]any{"title": "PandaOPDS", "identifier": "urn:ehentai:root", "modified": iso("")}, "links": []map[string]any{b.Link("self", b.Href("/opds/v2.0"), MIMEOPDSNav, "PandaOPDS", nil), b.Link("start", b.Href("/opds/v2.0"), MIMEOPDSNav, "PandaOPDS", nil), b.Link("search", b.Href("/opds/v2.0/gallery?query={searchTerms}"), MIMEOPDSAcq, "Search", nil)}}
+	doc := map[string]any{"@context": RWPMContext, "metadata": map[string]any{"title": "PandaOPDS", "identifier": "urn:ehentai:root", "modified": iso("")}, "links": []map[string]any{b.Link("self", b.Href("/opds/v2.0"), MIMEOPDSNav, "PandaOPDS", nil), b.Link("start", b.Href("/opds/v2.0"), MIMEOPDSNav, "PandaOPDS", nil), b.Link("search", b.Href("/opds/v2.0/gallery?query={searchTerms}"), MIMEOPDSAcq, "Search", nil)}}
 	if len(nav) > 0 {
 		doc["navigation"] = nav
 	}
@@ -347,7 +344,7 @@ func (b Builder) AcquisitionWithSearch(title, identifier, self string, publicati
 	if next != "" {
 		links = append(links, b.Link("next", next, MIMEOPDSAcq, "Next page", nil))
 	}
-	doc := map[string]any{"metadata": map[string]any{"title": title, "identifier": identifier, "modified": iso("")}, "links": links, "publications": publications}
+	doc := map[string]any{"@context": RWPMContext, "metadata": map[string]any{"title": title, "identifier": identifier, "modified": iso("")}, "links": links, "publications": publications}
 	if len(facets) > 0 {
 		doc["facets"] = facets
 	}
