@@ -489,11 +489,20 @@ func (s *Server) gallery20(w http.ResponseWriter, r *http.Request) {
 	}
 	extra := url.Values{}
 	if category != "" {
+		// Configured facets win; subject links may also name a built-in EH
+		// category that the operator removed from FACETS.
+		mask := 0
 		for _, f := range s.Settings.Facets {
 			if strings.EqualFold(category, f.Name) {
-				extra.Set("f_cats", strconv.Itoa(f.Mask))
+				mask = f.Mask
 				break
 			}
+		}
+		if mask == 0 {
+			mask = eh.CategoryMask([]string{category}, s.Settings)
+		}
+		if mask != 0 {
+			extra.Set("f_cats", strconv.Itoa(mask))
 		}
 	}
 	for _, k := range galleryFilterParamKeys {

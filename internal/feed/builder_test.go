@@ -97,3 +97,92 @@ func TestPublicationWebtoonReadingProgression(t *testing.T) {
 		t.Fatalf("non-webtoon publication should not emit readingProgression")
 	}
 }
+
+type stubSubjectTranslator struct{}
+
+func (stubSubjectTranslator) DisplayTag(namespace, key string) (string, bool) {
+	return "译:" + key, true
+}
+
+func (stubSubjectTranslator) DisplayCategory(category string) string {
+	return "分类:" + category
+}
+
+func subjectByName(t *testing.T, subjects []map[string]any, name string) map[string]any {
+	t.Helper()
+	for _, s := range subjects {
+		if s["name"] == name {
+			return s
+		}
+	}
+	t.Fatalf("subject %q not found in %#v", name, subjects)
+	return nil
+}
+
+func subjectLink(t *testing.T, subject map[string]any) map[string]any {
+	t.Helper()
+	links, ok := subject["links"].([]map[string]any)
+	if !ok || len(links) != 1 {
+		t.Fatalf("subject links=%#v, want exactly one link", subject["links"])
+	}
+	return links[0]
+}
+
+func TestSubjectsLinkToInstantiatedOpenSearchQuery(t *testing.T) {
+	b := Builder{Settings: config.Settings{PublicBaseURL: "https://reader.example"}}
+	subjects := b.Subjects([]eh.GalleryTag{{Namespace: "female", Key: "netorare", Status: "confidence"}}, "Manga", false)
+	if len(subjects) != 2 {
+		t.Fatalf("subjects=%#v", subjects)
+	}
+	tagLink := subjectLink(t, subjectByName(t, subjects, "female:netorare"))
+	if tagLink["href"] != "https://reader.example/opds/v2.0/gallery?query=female%3Anetorare" {
+		t.Fatalf("tag link href=%v", tagLink["href"])
+	}
+	if tagLink["rel"] != "search" || tagLink["type"] != MIMEOPDSAcq {
+		t.Fatalf("tag link=%#v", tagLink)
+	}
+	categoryLink := subjectLink(t, subjectByName(t, subjects, "category:Manga"))
+	if categoryLink["href"] != "https://reader.example/opds/v2.0/gallery?category=Manga" {
+		t.Fatalf("category link href=%v", categoryLink["href"])
+	}
+}
+
+// Translated names must not leak into links: the query keeps the native
+// namespace:key so the search survives TAG_TRANSLATION_ENABLED.
+func TestSubjectsKeepNativeSearchTermsWhenTranslated(t *testing.T) {
+	b := Builder{Settings: config.Settings{EHSite: "e-hentai"}, Translator: stubSubjectTranslator{}}
+	subjects := b.Subjects([]eh.GalleryTag{{Namespace: "female", Key: "netorare", Status: "confidence"}}, "Manga", false)
+	tagSubject := subjectByName(t, subjects, "译:netorare")
+	if href := subjectLink(t, tagSubject)["href"]; href != "/opds/v2.0/gallery?query=female%3Anetorare" {
+		t.Fatalf("tag link href=%v, want native term", href)
+	}
+	categorySubject := subjectByName(t, subjects, "分类:Manga")
+	if href := subjectLink(t, categorySubject)["href"]; href != "/opds/v2.0/gallery?category=Manga" {
+		t.Fatalf("category link href=%v, want native category", href)
+	}
+}
+
+// Multi-word tag values are quoted exactly like the server's own search terms,
+// otherwise "female:big breasts" would search tag female:big plus free text.
+func TestSubjectsQuoteMultiWordTagTerms(t *testing.T) {
+	b := Builder{}
+	subjects := b.Subjects([]eh.GalleryTag{{Namespace: "female", Key: "big breasts", Status: "confidence"}}, "Artist CG", false)
+	if href := subjectLink(t, subjectByName(t, subjects, "female:big breasts"))["href"]; href != "/opds/v2.0/gallery?query=female%3A%22big+breasts%24%22" {
+		t.Fatalf("quoted tag link href=%v", href)
+	}
+	if href := subjectLink(t, subjectByName(t, subjects, "category:Artist CG"))["href"]; href != "/opds/v2.0/gallery?category=Artist+CG" {
+		t.Fatalf("spaced category link href=%v", href)
+	}
+}
+
+// Unsplit tags (no namespace) must not produce a leading colon in the query.
+func TestSubjectsLinkUnsplitTagTerm(t *testing.T) {
+	b := Builder{}
+	subjects := b.Subjects([]eh.GalleryTag{{Key: "other:webtoon", Status: "confidence"}}, "", false)
+	if len(subjects) != 1 {
+		t.Fatalf("subjects=%#v", subjects)
+	}
+	if href := subjectLink(t, subjects[0])["href"]; href != "/opds/v2.0/gallery?query=other%3Awebtoon" {
+		t.Fatalf("link href=%v", href)
+	}
+}

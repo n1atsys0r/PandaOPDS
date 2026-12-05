@@ -39,6 +39,8 @@ import {
   selectedSuggestion,
 } from "@/tag-suggestions.js";
 import { resolveOpenSearchUrl } from "@/opensearch-helper.js";
+import { subjectSearchHref } from "@/subject-helper.js";
+import { pickTopNavigation } from "@/explore-navigation.js";
 import {
   captureGalleryMetadata,
   ensureGalleryMetadata,
@@ -297,9 +299,10 @@ function formatTagForSearch(tag) {
 
 function executeSearch(query, displayTitle, options = {}) {
   const q = (query || "").trim();
-  if (!q) return;
-
-  const targetUrl = getOpenSearchUrl(q, options);
+  // options.href skips the OpenSearch template: the feed link is authoritative
+  // (subject links carry their own query, including quoting and category params).
+  const targetUrl = options.href || (q ? getOpenSearchUrl(q, options) : "");
+  if (!targetUrl) return;
   routePageStack.value = [];
   detailOpen.value = false;
 
@@ -329,12 +332,19 @@ function clearSearch() {
   hideSearchSuggestions();
 }
 
-function handleTagClick(tagName) {
+function handleTagClick(tag) {
+  // The detail dialog emits the whole subject entry: prefer its OPDS link so the
+  // WebUI demonstrates the same path clients follow, and only fall back to a
+  // locally built search query when the entry carries no link.
+  const tagName = typeof tag === "string" ? tag : tag?.searchName || "";
   if (!tagName) return;
-  const query = formatTagForSearch(tagName);
-  executeSearch(query, `${t("explore.modal_tags")}: ${tagName}`, {
-    global: true,
-  });
+  const href = typeof tag === "object" && tag ? subjectSearchHref(tag) : "";
+  const title = `${t("explore.modal_tags")}: ${tagName}`;
+  if (href) {
+    executeSearch("", title, { href, global: true });
+    return;
+  }
+  executeSearch(formatTagForSearch(tagName), title, { global: true });
 }
 
 // Drill-down route state
@@ -1415,29 +1425,11 @@ function normalizeFacetGroups(facets, currentFeedHref) {
     .filter(Boolean);
 }
 
-// Cached route navigation and facets so they never disappear or flicker during facet switches
-const cachedRouteNav = ref([]);
+// Cached route facets so they never disappear or flicker during facet switches.
+// Navigation is never cached: the rendered document is the only source of truth,
+// so a sub-route that serves no navigation shows no top bar instead of borrowing
+// the catalog's pills forever.
 const cachedRouteFacets = ref([]);
-
-watch(
-  () => catalog.value?.navigation,
-  (newNav) => {
-    if (Array.isArray(newNav) && newNav.length > 0) {
-      cachedRouteNav.value = normalizeNavItems(newNav);
-    }
-  },
-  { immediate: true },
-);
-
-watch(
-  () => routeFeed.value?.navigation,
-  (newNav) => {
-    if (Array.isArray(newNav) && newNav.length > 0) {
-      cachedRouteNav.value = normalizeNavItems(newNav);
-    }
-  },
-  { immediate: true },
-);
 
 watch(
   () => routeFeed.value?.facets,
@@ -1450,27 +1442,15 @@ watch(
 );
 
 // Unified Global Navigation Pills
-const globalNavItems = computed(() => {
-  if (
-    Array.isArray(catalog.value?.navigation) &&
-    catalog.value.navigation.length > 0
-  ) {
-    return normalizeNavItems(catalog.value.navigation);
-  }
-  if (
-    Array.isArray(routeFeed.value?.navigation) &&
-    routeFeed.value.navigation.length > 0
-  ) {
-    return normalizeNavItems(routeFeed.value.navigation);
-  }
-  if (cachedRouteNav.value.length > 0) {
-    return cachedRouteNav.value;
-  }
-  return [];
-});
-
-const navigationItems = globalNavItems;
-const routeNavItems = globalNavItems;
+const globalNavItems = computed(() =>
+  normalizeNavItems(
+    pickTopNavigation({
+      activeRoute: activeRoute.value,
+      catalog: catalog.value,
+      routeFeed: routeFeed.value,
+    }),
+  ),
+);
 
 function isHomeNav(nav) {
   if (!nav || !nav.href) return false;
@@ -1643,7 +1623,6 @@ function drillDown(navItem) {
     if (activeRoute.value) {
       s.exitExploreSubRoute(false);
       routePageStack.value = [];
-      cachedRouteNav.value = [];
       cachedRouteFacets.value = [];
     }
     return;
@@ -1651,7 +1630,6 @@ function drillDown(navItem) {
   if (isNavActive(navItem)) return;
 
   routePageStack.value = [];
-  cachedRouteNav.value = [];
   cachedRouteFacets.value = [];
   const currentHref = activeRoute.value?.href;
   s.enterExploreSubRoute(
@@ -1879,7 +1857,6 @@ function scrollToTop() {
 function exitDrillDown() {
   routePageStack.value = [];
   rawRoutePublications.value = [];
-  cachedRouteNav.value = [];
   cachedRouteFacets.value = [];
   loadingMore.value = false;
   loadingMoreError.value = "";

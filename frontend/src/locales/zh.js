@@ -620,6 +620,7 @@ export default {
     search_title_author: "作者：{author}",
     search_title_uploader: "上传者：{uploader}",
     search_tag: "标签：{tag}",
+    open_tag_feed: "查看标签作品：{tag}",
     click_favcat_filter: " · 点击按此分类筛选",
     read_again: "重新阅读",
     read_resume: "继续阅读第 {page} 页",

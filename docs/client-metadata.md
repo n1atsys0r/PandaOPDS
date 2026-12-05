@@ -72,7 +72,7 @@ Facet 栏目的 `type` 和 `query` 必须与顶层出版物栏目一致。每个
 | `language` | [string] | 语言（**BCP 47 / RFC 5646 码**，如 `zh`/`ja`/`zh-Hans`；由 EH `language:` 标签映射，未知与标记伪标签不输出） | 非空时 |
 | `published` | string | = `modified`（上传时间） | 恒有 |
 | `description` | string | **当前不输出**（预留字段；客户端如需描述，可自行拼接 `language`/`numberOfPages`/`authors`/`x:rating`/`x:sizeBytes`） | — |
-| `subject` | [ {`name`, `x:style`?} ] | RWPM collection：标签为 `ns:key`，图库分类默认为 `category:<分类名>`；启用翻译时分类使用固定 namespace `分类`，仅分类名通过 EhTagTranslation `reclass` 查译（无译名则保留原分类名）。详情文档分类排第一；列表文档分类位于所有带 `x:style` 的条目之后、未着色标签之前；标签原有顺序不变。归档书架、归档画廊 manifest（含本地快照回退）和本地文档 manifest 与上游 feed 使用同一翻译开关 | 有标签或分类时 |
+| `subject` | [ {`name`, `links[]`, `x:style`?} ] | RWPM collection：标签为 `ns:key`，图库分类默认为 `category:<分类名>`；启用翻译时分类使用固定 namespace `分类`，仅分类名通过 EhTagTranslation `reclass` 查译（无译名则保留原分类名）。详情文档分类排第一；列表文档分类位于所有带 `x:style` 的条目之后、未着色标签之前；标签原有顺序不变。每个条目带一个 `rel="search"` 链接，指向该主题的图库搜索（§3.3）。归档书架、归档画廊 manifest（含本地快照回退）和本地文档 manifest 与上游 feed 使用同一翻译开关 | 有标签或分类时 |
 | `belongsTo.collection` | {`name`, `links`} | Divina manifest 中已确认收藏时指向其 E-Hentai 收藏夹分区；`name` 为详情页分区名（缺失时为 `Favorites N`），`links[]` 指向 `/opds/v2.0/gallery?favcat=N&query=favorites`，类型为 `application/opds+json`。链接遵循 `PUBLIC_BASE_URL` 的相对/绝对 URL 规则 | 仅 Divina manifest；详情页能确认分区时 |
 | `numberOfPages` | int | 页数（= `filecount`） | >0 时 |
 | `readingProgression` | string | RWPM 阅读方向；检测到条漫标签（`other:webtoon` / `o:webtoon` / `其他:条漫`）时输出 `"ttb"` | 检测到条漫标签时 |
@@ -95,10 +95,12 @@ Facet 栏目的 `type` 和 `query` 必须与顶层出版物栏目一致。每个
 
 > 原 `metadata.extensions` 嵌套桶已移除；所有 EH 专属字段直接平铺在 `metadata` 下。分类不再作为 `x:*` 字段输出，而是进入 `subject`。
 
-### 3.3 subject 条目与高亮样式（`x:style`）
+### 3.3 subject 条目：搜索链接 `links` 与高亮样式（`x:style`）
 
 ```json
-{ "name": "female:netorare", "x:style": {
+{ "name": "female:netorare",
+  "links": [ { "rel": "search", "href": "/opds/v2.0/gallery?query=female%3Anetorare", "type": "application/opds+json;profile=acquisition" } ],
+  "x:style": {
     "color": "#f1f1f1",
     "borderColor": "#048751",
     "background": "radial-gradient(#048751,#24A771)"
@@ -108,7 +110,12 @@ Facet 栏目的 `type` 和 `query` 必须与顶层出版物栏目一致。每个
 | 成员 | 说明 | 条件 |
 |---|---|---|
 | `name` | 标签全名 `命名空间:标签`（下划线已还原为空格） | 恒有 |
+| `links` | 单元素数组：`rel="search"`，`href` 为目录级 OpenSearch 模板（`/opds/v2.0/gallery?query={searchTerms}`）按该主题实例化的搜索 feed，`type` 为 OPDS acquisition | 恒有 |
 | `x:style` | 高亮标签样式（投票高的 featured 标签）：`color`/`borderColor`/`background`，取自上游 inline style，`!important` 已剥离 | 仅高亮标签 |
+
+- **`links` 的查询词恒为原生 EH 语法**：标签走 `query=namespace:key`，含空格的值按服务端搜索格式加引号（如 `query=female%3A%22big+breasts%24%22`，即 `female:"big breasts$"`）；分类走 `category=<分类名>`（空格编码为 `+`），与服务端 facet 链接同一形式，未知分类名忽略。`TAG_TRANSLATION_ENABLED` 只改 `name`，不会把译名写进链接，因此链接在开启翻译后仍可解析。`href` 遵循 `PUBLIC_BASE_URL` 的相对/绝对 URL 规则。
+- **`links` 是标准字段**：Readium WebPub Manifest 的 subject schema 长期允许 `links`（Link Object 数组），Readium Swift/Kotlin 均解析它，语义为「检索与该主题相关的作品」；正文 Default Context 文档未描述该成员，但校验 schema 与参考实现支持。
+- **WebUI 行为**：详情弹窗的标签点击直接跟随该 `links[].href`，不再本地拼接搜索词；只有不带链接的历史数据才回退到本地搜索。
 
 - **无 `status` 字段**：标签可信度（`gt`/`gtl`/`gtw`）由服务端 `TAG_STATUS_FILTER` 全局消费后即丢弃，不传输给客户端；客户端无法感知被过滤标签的存在。
 - **样式来源**：列表 feed 的 `x:style` 来自列表页解析的高亮标签（仅含带 inline style 的 featured 标签，经 status 过滤）；**详情文档的 subject 来自 My Tags 静态映射表回填**（详情页 `#taglist` 本无 inline style）——键按 name 匹配，已有内联 style 的条目不被覆盖。

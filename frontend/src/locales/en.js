@@ -652,6 +652,7 @@ export default {
     search_title_author: "Author: {author}",
     search_title_uploader: "Uploader: {uploader}",
     search_tag: "Click to search tag: {tag}",
+    open_tag_feed: "Open works tagged: {tag}",
     click_favcat_filter: " · Click to filter by this favorite folder",
     read_again: "Read Again",
     read_resume: "Resume Page {page}",

@@ -61,6 +61,7 @@ import {
   formatLanguage,
 } from "@/gallery-metadata.js";
 import { t } from "@/i18n.js";
+import { subjectSearchHref } from "@/subject-helper.js";
 import { EH_CATEGORIES, getCategoryColor } from "@/subscription-view.js";
 import {
   getFavcatSolidColor,
@@ -700,6 +701,9 @@ const groupedTags = computed(() => {
       key,
       displayName: key,
       searchName: rawName,
+      // Subject entries carry their own search link; prefer it over rebuilding a
+      // query so the WebUI follows exactly what clients would follow.
+      searchHref: subjectSearchHref(item),
       isWeak,
       tagStyle,
       hasCustomStyle,
@@ -1501,8 +1505,8 @@ onUnmounted(() => {
                             ? 'border-border/70 text-foreground/80 bg-muted/20 hover:bg-primary hover:text-primary-foreground hover:border-solid hover:border-primary'
                             : 'border-border text-foreground/90 bg-muted/30 hover:bg-primary hover:text-primary-foreground hover:border-primary',
                       ]"
-                      :title="t('explore.search_tag', { tag: tag.searchName })"
-                      @click="handleTagClick(tag.searchName)"
+                      :title="t('explore.open_tag_feed', { tag: tag.searchName })"
+                      @click="handleTagClick(tag)"
                     >
                       {{ tag.displayName }}
                     </span>

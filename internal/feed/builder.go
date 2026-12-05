@@ -433,7 +433,7 @@ func (b Builder) Subjects(tags []eh.GalleryTag, category string, categoryFirst b
 			}
 		}
 		if !seen[name] {
-			m := map[string]any{"name": name}
+			m := b.subject(name, url.Values{"query": {subjectTagTerm(t)}})
 			if len(t.Style) > 0 {
 				m["x:style"] = t.Style
 				styled = len(out) + 1
@@ -458,7 +458,7 @@ func (b Builder) Subjects(tags []eh.GalleryTag, category string, categoryFirst b
 				break
 			}
 		}
-		entry := map[string]any{"name": name}
+		entry := b.subject(name, url.Values{"category": {category}})
 		if found >= 0 {
 			entry = out[found]
 			out = append(out[:found], out[found+1:]...)
@@ -471,6 +471,31 @@ func (b Builder) Subjects(tags []eh.GalleryTag, category string, categoryFirst b
 		out[index] = entry
 	}
 	return out
+}
+
+// subjectTagTerm renders the native EH search syntax for a tag. Subjects may show a
+// translated name, so links always start from the upstream namespace:key. Values
+// with spaces are quoted with EH's exact-match marker, mirroring the WebUI's tag
+// search (`female:"big breasts$"`), which would otherwise become a phrase search.
+func subjectTagTerm(t eh.GalleryTag) string {
+	if t.Namespace == "" {
+		return t.Key
+	}
+	if strings.Contains(t.Key, " ") {
+		return t.Namespace + `:"` + t.Key + `$"`
+	}
+	return t.String()
+}
+
+// subject builds one subject entry, pointing it at the gallery search advertised
+// by the catalog's OpenSearch template. links is omitted when the subject carries
+// no query, keeping the entry valid against the RWPM subject schema.
+func (b Builder) subject(name string, values url.Values) map[string]any {
+	entry := map[string]any{"name": name}
+	if len(values) > 0 {
+		entry["links"] = []map[string]any{{"rel": "search", "href": b.Href("/opds/v2.0/gallery?" + values.Encode()), "type": MIMEOPDSAcq}}
+	}
+	return entry
 }
 
 func ParseDetailTitle(title, jpn string) (string, []string) {

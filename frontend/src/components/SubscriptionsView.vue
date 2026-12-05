@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { useApp } from "@/state.js";
 import { t, currentLocale } from "@/i18n.js";
+import { subjectSearchHref } from "@/subject-helper.js";
 import PublicationCard from "@/components/PublicationCard.vue";
 import PublicationDetailDialog from "@/components/PublicationDetailDialog.vue";
 import GalleryCategoryPicker from "@/components/GalleryCategoryPicker.vue";
@@ -799,17 +800,26 @@ function downloadItem(item) {
 
 function onDetailSearch(q) {
   detailOpen.value = false;
+  // Tag clicks pass the whole subject entry so its OPDS link wins over a locally
+  // built search query; plain strings still search by their own text.
+  const tagName = typeof q === "string" ? q : q?.searchName || "";
+  const href =
+    typeof q === "object" && q
+      ? subjectSearchHref(q)
+      : `/opds/v2.0/gallery?query=${encodeURIComponent(tagName)}`;
   s.enterExploreSubRoute({
-    title: `${t("common.search")}: ${q}`,
-    query: q,
+    title: `${t("common.search")}: ${tagName}`,
+    href,
   });
 }
 
 function onDetailCategory(cat) {
   detailOpen.value = false;
+  // The category param is the server's facet filter; a bare { category } route
+  // has no href and would render an empty feed.
   s.enterExploreSubRoute({
     title: t("explore.search_title_category", { cat }),
-    category: cat,
+    href: `/opds/v2.0/gallery?category=${encodeURIComponent(cat)}`,
   });
 }
 </script>
