@@ -37,6 +37,7 @@ export default {
     preset_select: "选择预设",
     excluded_tags: "过滤标签",
     excluded_favcats: "过滤收藏夹",
+    favcat_option: "{name}（{id}）",
     keywords: "关键词",
     interval: "抓取间隔（秒），0 为禁用自动抓取",
     auto_archive: "自动归档",

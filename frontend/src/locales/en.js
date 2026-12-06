@@ -39,6 +39,7 @@ export default {
     preset_select: "Select Preset",
     excluded_tags: "Excluded tags",
     excluded_favcats: "Excluded favorite folders",
+    favcat_option: "{name} ({id})",
     keywords: "Keywords",
     interval: "Fetch interval (seconds); 0 disables automatic fetching",
     auto_archive: "Automatic archiving",

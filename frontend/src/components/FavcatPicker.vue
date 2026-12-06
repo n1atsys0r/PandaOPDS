@@ -1,5 +1,6 @@
 <script setup>
-import { computed } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { useApp } from "@/state.js";
 import { t } from "@/i18n.js";
 
 const props = defineProps({
@@ -8,9 +9,35 @@ const props = defineProps({
 });
 const emit = defineEmits(["update:modelValue"]);
 
+const s = useApp();
+// Favorite folders are only numbered by E-Hentai; the account usually renames
+// them, so show the account's own names to make the right folder obvious.
+const names = ref({});
+
+onMounted(async () => {
+  try {
+    const { data } = await s.api("/api/favorites/categories");
+    const map = {};
+    for (const category of data.categories || []) {
+      const name = String(category?.name || "").trim();
+      if (name) map[Number(category.id)] = name;
+    }
+    names.value = map;
+  } catch {
+    names.value = {};
+  }
+});
+
 const selectedIDs = computed(
   () => new Set((props.modelValue || []).map(Number).filter(Number.isInteger)),
 );
+
+function labelFor(id) {
+  const name = names.value[id];
+  return name
+    ? t("subscription.favcat_option", { id, name })
+    : t("subscription.preset_favcat_item", { id });
+}
 
 function update(ids) {
   emit("update:modelValue", [...ids].sort((a, b) => a - b));
@@ -53,7 +80,7 @@ function toggleFavcat(id) {
         "
         @click="toggleFavcat(id - 1)"
       >
-        {{ t("subscription.preset_favcat_item", { id: id - 1 }) }}
+        {{ labelFor(id - 1) }}
       </button>
     </div>
   </fieldset>
