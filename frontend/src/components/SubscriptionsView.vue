@@ -6,6 +6,8 @@ import { subjectSearchHref } from "@/subject-helper.js";
 import PublicationCard from "@/components/PublicationCard.vue";
 import PublicationDetailDialog from "@/components/PublicationDetailDialog.vue";
 import GalleryCategoryPicker from "@/components/GalleryCategoryPicker.vue";
+import TagFilterInput from "@/components/TagFilterInput.vue";
+import FavcatPicker from "@/components/FavcatPicker.vue";
 import AutoArchiveOptions from "@/components/AutoArchiveOptions.vue";
 import SubscriptionList from "@/components/SubscriptionList.vue";
 import {
@@ -231,6 +233,8 @@ const draft = ref({
   preset: "latest",
   keywords: "",
   query_categories: [],
+  excluded_tags: [],
+  excluded_favcats: [],
   auto_archive: "disabled",
   interval: 3600,
   show_in_all: true,
@@ -254,6 +258,8 @@ function openAddModal() {
     preset: "latest",
     keywords: "",
     query_categories: [],
+    excluded_tags: [],
+    excluded_favcats: [],
     auto_archive: "disabled",
     interval: 3600,
     show_in_all: true,
@@ -312,6 +318,8 @@ function openSettingsModal(sub) {
     name: sub.name || "",
     keywords: sub.query?.keywords || "",
     query_categories: [...(sub.query?.categories || [])],
+    excluded_tags: [...(sub.query?.excluded_tags || [])],
+    excluded_favcats: [...(sub.query?.excluded_favcats || [])],
     sort: sub.query?.sort || "newest",
     preset: sub.query?.preset || "latest",
     interval_seconds:
@@ -552,6 +560,8 @@ async function createSubscription() {
       preset: "latest",
       keywords: "",
       query_categories: [],
+      excluded_tags: [],
+      excluded_favcats: [],
       auto_archive: "disabled",
       interval: 3600,
       show_in_all: true,
@@ -1603,6 +1613,18 @@ function onDetailCategory(cat) {
             :description="t('subscription.gallery_category_filter_desc')"
           />
 
+          <template v-if="draft.source === 'preset'">
+            <TagFilterInput
+              v-model="draft.excluded_tags"
+              :label="t('subscription.excluded_tags')"
+            />
+            <FavcatPicker
+              v-if="draft.preset === 'favorites'"
+              v-model="draft.excluded_favcats"
+              :label="t('subscription.excluded_favcats')"
+            />
+          </template>
+
           <template v-if="draft.source === 'search'">
             <div class="space-y-1.5">
               <label class="text-xs font-semibold">{{
@@ -1748,6 +1770,18 @@ function onDetailCategory(cat) {
             :label="t('subscription.gallery_categories')"
             :description="t('subscription.gallery_category_filter_desc')"
           />
+
+          <template v-if="editingSubscription.source === 'preset'">
+            <TagFilterInput
+              v-model="settingsDraft.excluded_tags"
+              :label="t('subscription.excluded_tags')"
+            />
+            <FavcatPicker
+              v-if="settingsDraft.preset === 'favorites'"
+              v-model="settingsDraft.excluded_favcats"
+              :label="t('subscription.excluded_favcats')"
+            />
+          </template>
 
           <div v-if="editingSubscription.source === 'search'" class="space-y-3">
             <div class="space-y-1.5">

@@ -149,6 +149,66 @@ func TestNormalizeSubscriptionSupportsExpandedPresets(t *testing.T) {
 	}
 }
 
+func TestNormalizeSubscriptionFilters(t *testing.T) {
+	c := subscription.Config{Source: "preset", Query: map[string]any{
+		"preset":        "favorites",
+		"excluded_tags": []any{`Female:"Big Breasts"`, "-other:ai generated", "female:big breasts"},
+	}}
+	if err := normalizeSubscription(&c, config.Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	tags, ok := c.Query["excluded_tags"].([]string)
+	if !ok || len(tags) != 2 || tags[0] != "female:big breasts" || tags[1] != "other:ai generated" {
+		t.Fatalf("excluded_tags=%v", c.Query["excluded_tags"])
+	}
+
+	fav := subscription.Config{Source: "preset", Query: map[string]any{
+		"preset":           "favorites",
+		"excluded_favcats": []any{float64(3), float64(1), float64(3)},
+	}}
+	if err := normalizeSubscription(&fav, config.Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	if ids, ok := fav.Query["excluded_favcats"].([]int); !ok || len(ids) != 2 || ids[0] != 1 || ids[1] != 3 {
+		t.Fatalf("excluded_favcats=%v", fav.Query["excluded_favcats"])
+	}
+
+	// Empty lists are dropped so an unchanged query does not look different to
+	// Store.Update and bump the revision.
+	empty := subscription.Config{Source: "preset", Query: map[string]any{
+		"preset":           "favorites",
+		"excluded_tags":    []any{},
+		"excluded_favcats": []any{},
+	}}
+	if err := normalizeSubscription(&empty, config.Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := empty.Query["excluded_tags"]; exists {
+		t.Fatal("empty excluded_tags was kept")
+	}
+	if _, exists := empty.Query["excluded_favcats"]; exists {
+		t.Fatal("empty excluded_favcats was kept")
+	}
+}
+
+func TestNormalizeSubscriptionRejectsInvalidFilters(t *testing.T) {
+	cases := []subscription.Config{
+		{Source: "preset", Query: map[string]any{"preset": "latest", "excluded_favcats": []any{float64(3)}}},
+		{Source: "preset", Query: map[string]any{"preset": "favorites:3", "excluded_favcats": []any{float64(3)}}},
+		{Source: "search", Query: map[string]any{"excluded_favcats": []any{float64(3)}}},
+		{Source: "preset", Query: map[string]any{"preset": "favorites", "excluded_favcats": []any{float64(10)}}},
+		{Source: "preset", Query: map[string]any{"preset": "favorites", "excluded_favcats": []any{"x"}}},
+		{Source: "preset", Query: map[string]any{"preset": "favorites", "excluded_tags": []any{"female"}}},
+		{Source: "preset", Query: map[string]any{"preset": "favorites", "excluded_tags": []any{float64(1)}}},
+		{Source: "preset", Query: map[string]any{"preset": "latest", "excluded_tags": "female:big breasts"}},
+	}
+	for i, c := range cases {
+		if err := normalizeSubscription(&c, config.Settings{}); err == nil {
+			t.Fatalf("case %d accepted an invalid filter: %v", i, c.Query)
+		}
+	}
+}
+
 func TestSubscriptionCleanupAPIRequiresAcknowledgmentAndRetainsMember(t *testing.T) {
 	db, err := storage.Open(filepath.Join(t.TempDir(), "cleanup.db"))
 	if err != nil {

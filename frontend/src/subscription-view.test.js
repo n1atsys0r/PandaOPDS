@@ -15,6 +15,9 @@ import {
   createSubscriptionPoller,
   documentReaderPaths,
   parseCategoryIDs,
+  parseExcludedTag,
+  parseExcludedTags,
+  normalizeExcludedFavcats,
   archiveProgressionURL,
   archiveProgressionKey,
   getCategoryColor,
@@ -123,6 +126,109 @@ test("favorites preset category selection uses shared post-fetch filters", () =>
   assert.deepEqual(update.query.categories, [2]);
   assert.equal(update.query.max_pages, 1);
   assert.deepEqual(update.download_rules, {});
+});
+
+test("excluded tags normalize to canonical EH tags", () => {
+  assert.equal(parseExcludedTag("female:big breasts"), "female:big breasts");
+  assert.equal(parseExcludedTag('female:"Big Breasts"'), "female:big breasts");
+  assert.equal(parseExcludedTag("-Female:  Big   Breasts"), "female:big breasts");
+  assert.throws(() => parseExcludedTag("female"), /namespace:key/);
+  assert.throws(() => parseExcludedTag("female:"), /namespace:key/);
+  assert.deepEqual(
+    parseExcludedTags([
+      "other:ai generated",
+      "female:Big Breasts",
+      'female:"big breasts"',
+    ]),
+    ["female:big breasts", "other:ai generated"],
+  );
+  assert.deepEqual(parseExcludedTags(undefined), []);
+});
+
+test("excluded favorite categories are sorted and range checked", () => {
+  assert.deepEqual(normalizeExcludedFavcats([3, 1, 3]), [1, 3]);
+  assert.deepEqual(normalizeExcludedFavcats(["0", 9]), [0, 9]);
+  assert.throws(() => normalizeExcludedFavcats([10]), /0 to 9/);
+  assert.throws(() => normalizeExcludedFavcats(["x"]), /0 to 9/);
+});
+
+test("secondary filters only reach the query when they apply", () => {
+  const favorites = createSubscriptionPayload({
+    name: "Favorites",
+    source: "preset",
+    preset: "favorites",
+    excluded_tags: ['female:"big breasts"', "language:chinese"],
+    excluded_favcats: [3, 1],
+  });
+  assert.deepEqual(favorites.query.excluded_tags, [
+    "female:big breasts",
+    "language:chinese",
+  ]);
+  assert.deepEqual(favorites.query.excluded_favcats, [1, 3]);
+
+  const latest = createSubscriptionPayload({
+    name: "Latest",
+    source: "preset",
+    preset: "latest",
+    excluded_tags: ["language:chinese"],
+    excluded_favcats: [3],
+  });
+  assert.deepEqual(latest.query.excluded_tags, ["language:chinese"]);
+  assert.equal("excluded_favcats" in latest.query, false);
+
+  const single = createSubscriptionPayload({
+    name: "Favorites 2",
+    source: "preset",
+    preset: "favorites:2",
+    excluded_favcats: [3],
+  });
+  assert.equal("excluded_favcats" in single.query, false);
+});
+
+test("updating a subscription keeps filters in sync with the chosen preset", () => {
+  const update = createSubscriptionUpdate(
+    {
+      source: "preset",
+      query: { preset: "favorites", excluded_favcats: [3], excluded_tags: ["a:b"] },
+    },
+    {
+      name: "Favorites",
+      preset: "favorites",
+      interval_seconds: 3600,
+      excluded_tags: ["a:b"],
+      excluded_favcats: [3],
+    },
+  );
+  assert.deepEqual(update.query.excluded_favcats, [3]);
+  assert.deepEqual(update.query.excluded_tags, ["a:b"]);
+
+  // Switching away from the whole-favorites preset drops the favorite filter,
+  // while an omitted field leaves the stored value alone.
+  const switched = createSubscriptionUpdate(
+    {
+      source: "preset",
+      query: { preset: "favorites", excluded_favcats: [3], excluded_tags: ["a:b"] },
+    },
+    { name: "Latest", preset: "latest", interval_seconds: 3600 },
+  );
+  assert.equal("excluded_favcats" in switched.query, false);
+  assert.deepEqual(switched.query.excluded_tags, ["a:b"]);
+
+  const cleared = createSubscriptionUpdate(
+    {
+      source: "preset",
+      query: { preset: "favorites", excluded_tags: ["a:b"], excluded_favcats: [3] },
+    },
+    {
+      name: "Favorites",
+      preset: "favorites",
+      interval_seconds: 3600,
+      excluded_tags: [],
+      excluded_favcats: [],
+    },
+  );
+  assert.equal("excluded_tags" in cleared.query, false);
+  assert.equal("excluded_favcats" in cleared.query, false);
 });
 
 test("cleanup, review, and batch actions require explicit acknowledged payloads", () => {

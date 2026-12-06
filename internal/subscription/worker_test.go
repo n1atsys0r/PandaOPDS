@@ -735,6 +735,7 @@ type favoriteFixture struct {
 	token    string
 	favcat   int
 	category string
+	tags     []string
 }
 
 func favoritePageFixture(items []favoriteFixture, next string) string {
@@ -745,7 +746,11 @@ func favoritePageFixture(items []favoriteFixture, next string) string {
 		if it.favcat == 2 {
 			name = "Scoped"
 		}
-		fmt.Fprintf(&b, `<div class="gl1e"><a href="/g/%d/%s/"><div class="glink">Gallery %d</div></a><div class="cn">%s</div><div id="posted_%d" title="%s">2026-11-20</div></div>`, it.gid, it.token, it.gid, it.category, it.gid, name)
+		fmt.Fprintf(&b, `<div class="gl1e"><a href="/g/%d/%s/"><div class="glink">Gallery %d</div></a><div class="cn">%s</div>`, it.gid, it.token, it.gid, it.category)
+		for _, tag := range it.tags {
+			fmt.Fprintf(&b, `<div class="gt" title="%s">%s</div>`, tag, tag)
+		}
+		fmt.Fprintf(&b, `<div id="posted_%d" title="%s">2026-11-20</div></div>`, it.gid, name)
 	}
 	if next != "" {
 		fmt.Fprintf(&b, `<a id="unext" href="/favorites.php?next=%s">Next</a>`, next)
@@ -800,6 +805,70 @@ func TestFavoritesPresetFetchesOnePageAndFiltersCategories(t *testing.T) {
 	}
 	if kept != 1 || filtered != 0 || status != "complete" || coverage != "window" || pages != 1 {
 		t.Fatalf("favorites filter kept=%d filtered=%d status=%s coverage=%s pages=%d", kept, filtered, status, coverage, pages)
+	}
+}
+
+func TestFavoritesPresetExcludesFavcatsAndTags(t *testing.T) {
+	db := workerTestDB(t)
+	c := testSubscriptionConfig(t, db, "favorites-exclusions")
+	query := `{"preset":"favorites","excluded_favcats":[2],"excluded_tags":["female:big breasts"],"max_pages":1}`
+	if _, err := db.Exec(`UPDATE subscriptions SET source='preset',query_json=? WHERE id=?`, query, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	c.Source = "preset"
+	c.Query = map[string]any{
+		"preset":           "favorites",
+		"excluded_favcats": []any{float64(2)},
+		"excluded_tags":    []any{"female:big breasts"},
+		"max_pages":        1,
+	}
+	page := favoritePageFixture([]favoriteFixture{
+		{gid: 41, token: "abc041", favcat: 2, category: "Manga", tags: []string{"language:chinese"}},
+		{gid: 42, token: "abc042", favcat: 1, category: "Manga", tags: []string{"female:big breasts"}},
+		{gid: 43, token: "abc043", favcat: 1, category: "Manga", tags: []string{"language:chinese"}},
+		{gid: 44, token: "abc044", favcat: 1, category: "Manga"},
+	}, "")
+	service := newFixtureService(t, roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/" {
+			return responseHTML(`<html>session</html>`), nil
+		}
+		if r.URL.Path != "/favorites.php" {
+			return nil, fmt.Errorf("unexpected path %s", r.URL.Path)
+		}
+		return responseHTML(page), nil
+	}))
+	w := NewWorker(db.DB, service, nil, nil, config.Settings{})
+	runID, now := "favorites-exclusions-run", time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := db.Exec(`INSERT INTO subscription_runs(id,subscription_id,started_at,status,revision) VALUES(?,?,?,'running',1)`, runID, c.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.runOne(context.Background(), c.ID, runID, c); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.Query(`SELECT p.gid FROM subscription_items si JOIN publications p ON p.id=si.publication_id WHERE si.subscription_id=? ORDER BY p.gid`, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var kept []int
+	for rows.Next() {
+		var gid int
+		if err := rows.Scan(&gid); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, gid)
+	}
+	// 41 is in the excluded favorite folder, 42 carries the excluded tag and 44
+	// has no tag at all (fail-open), so 43 and 44 stay.
+	if len(kept) != 2 || kept[0] != 43 || kept[1] != 44 {
+		t.Fatalf("kept gids=%v, want [43 44]", kept)
+	}
+	var status string
+	if err := db.QueryRow(`SELECT status FROM subscription_runs WHERE id=?`, runID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "complete" {
+		t.Fatalf("run status=%q, want complete", status)
 	}
 }
 

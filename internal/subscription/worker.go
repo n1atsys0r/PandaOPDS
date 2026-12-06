@@ -276,6 +276,10 @@ func (w *Worker) runOne(ctx context.Context, id, runID string, c Config) error {
 		if e != nil {
 			break
 		}
+		items, e = filterSubscriptionExclusions(items, c.Query)
+		if e != nil {
+			break
+		}
 		var newIDs []int64
 		newIDs, e = w.Store.AddPage(ctx, id, runID, c.Revision, pages, cursor, baseComplete, c.AutoDownload, items)
 		if e != nil {

@@ -8365,6 +8365,24 @@
             },
             "description": "Included EH gallery category IDs. Search, latest, and watched apply them upstream where supported; popular, toplist, and favorites presets filter fetched results locally. Existing cached items remain stored and are filtered from output using the current selection."
           },
+          "excluded_tags": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "example": "female:big breasts"
+            },
+            "description": "EH tags in namespace:key form. Galleries carrying any listed tag are dropped before they are stored, so they never appear in items or trigger automatic downloads. Values are normalized to lowercase, de-duplicated and sorted. Items whose tags could not be read from the upstream page are kept."
+          },
+          "excluded_favcats": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9
+            },
+            "description": "Favorite category IDs to skip. Only valid for the favorites preset (whole collection), because a favorites:N preset is already limited to one category upstream. Matching galleries are dropped before storage. Galleries whose favorite category could not be resolved are kept."
+          },
           "sort": {
             "type": "string",
             "enum": [

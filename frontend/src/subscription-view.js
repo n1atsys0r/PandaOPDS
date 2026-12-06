@@ -42,6 +42,68 @@ function autoArchiveMode(draft) {
   return draft.auto_download ? draft.quality || "res" : "disabled";
 }
 
+// Tag exclusions are stored in the canonical EH form namespace:key. Search
+// syntax extras such as a leading "-" or quoted keys are accepted on input.
+export function parseExcludedTag(value) {
+  const raw = String(value ?? "")
+    .trim()
+    .replace(/^-\s*/, "");
+  const index = raw.indexOf(":");
+  const collapse = (text) =>
+    text
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .join(" ");
+  const namespace =
+    index < 0 ? "" : collapse(raw.slice(0, index)).toLowerCase();
+  const key =
+    index < 0
+      ? ""
+      : collapse(raw.slice(index + 1))
+          .replace(/^"+|"+$/g, "")
+          .trim()
+          .toLowerCase();
+  if (!namespace || !key)
+    throw new Error("Tags must use the namespace:key form");
+  return `${namespace}:${key}`;
+}
+
+export function parseExcludedTags(list) {
+  const values = Array.isArray(list) ? list : [];
+  return [...new Set(values.map(parseExcludedTag))].sort();
+}
+
+export function normalizeExcludedFavcats(list) {
+  const values = Array.isArray(list) ? list : [];
+  const ids = values.map((value) => {
+    const token = String(value).trim();
+    if (!/^\d+$/.test(token))
+      throw new Error("Favorite category IDs must be integers from 0 to 9");
+    const id = Number(token);
+    if (id < 0 || id > 9)
+      throw new Error("Favorite category IDs must be integers from 0 to 9");
+    return id;
+  });
+  return [...new Set(ids)].sort((a, b) => a - b);
+}
+
+function applyExcludedFilters(query, draft, { source, preset }) {
+  if (draft.excluded_tags !== undefined) {
+    const tags = parseExcludedTags(draft.excluded_tags);
+    if (tags.length) query.excluded_tags = tags;
+    else delete query.excluded_tags;
+  }
+  if (source !== "preset" || preset !== "favorites") {
+    delete query.excluded_favcats;
+  } else if (draft.excluded_favcats !== undefined) {
+    const favcats = normalizeExcludedFavcats(draft.excluded_favcats);
+    if (favcats.length) query.excluded_favcats = favcats;
+    else delete query.excluded_favcats;
+  }
+  return query;
+}
+
 export function createSubscriptionPayload(draft) {
   const source = draft.source === "search" ? "search" : "preset";
   const preset = draft.preset || "latest";
@@ -56,6 +118,7 @@ export function createSubscriptionPayload(draft) {
           sort: "newest",
           max_pages: 1,
         };
+  applyExcludedFilters(query, draft, { source, preset });
   const archiveMode = autoArchiveMode(draft);
   const autoDownload = archiveMode !== "disabled";
   const payload = {
@@ -88,6 +151,10 @@ export function createSubscriptionUpdate(subscription, draft) {
           sort: "newest",
           max_pages: 1,
         };
+  applyExcludedFilters(query, draft, {
+    source: subscription.source === "search" ? "search" : "preset",
+    preset: query.preset,
+  });
   const archiveMode = autoArchiveMode(draft);
   const autoDownload = archiveMode !== "disabled";
   const downloadRules = autoDownload ? { quality: archiveMode } : {};

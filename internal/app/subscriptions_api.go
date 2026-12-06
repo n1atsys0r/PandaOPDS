@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -414,7 +416,113 @@ func normalizeSubscription(c *subscription.Config, settings config.Settings) err
 	}
 	// All subscription sources use the same one-page rolling snapshot model.
 	c.Query["max_pages"] = 1
+	return normalizeSubscriptionFilters(c)
+}
+
+// normalizeSubscriptionFilters validates and canonicalizes the secondary
+// exclusions applied before a fetched page is stored.
+func normalizeSubscriptionFilters(c *subscription.Config) error {
+	if raw, exists := c.Query["excluded_tags"]; exists {
+		tags, err := tagFilters(raw)
+		if err != nil {
+			return err
+		}
+		if len(tags) == 0 {
+			delete(c.Query, "excluded_tags")
+		} else {
+			c.Query["excluded_tags"] = tags
+		}
+	}
+	raw, exists := c.Query["excluded_favcats"]
+	if !exists {
+		return nil
+	}
+	ids, err := favcatIDs(raw)
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		delete(c.Query, "excluded_favcats")
+		return nil
+	}
+	if c.Source != "preset" || subscriptionString(c.Query["preset"]) != "favorites" {
+		return errors.New("excluded_favcats is only supported by the favorites preset")
+	}
+	sort.Ints(ids)
+	c.Query["excluded_favcats"] = ids
 	return nil
+}
+
+func tagFilters(v any) ([]string, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var raw []string
+	switch values := v.(type) {
+	case []any:
+		raw = make([]string, 0, len(values))
+		for _, value := range values {
+			name, ok := value.(string)
+			if !ok {
+				return nil, errors.New("excluded_tags must be an array of tag names")
+			}
+			raw = append(raw, name)
+		}
+	case []string:
+		raw = values
+	default:
+		return nil, errors.New("excluded_tags must be an array of tag names")
+	}
+	tags, err := subscription.NormalizeExcludedTags(raw)
+	if err != nil {
+		return nil, fmt.Errorf("excluded_tags: %w", err)
+	}
+	return tags, nil
+}
+
+// favcatIDs validates the favorites exclusion list strictly: JSON integers only,
+// in the 0-9 favorite category range, de-duplicated and sorted.
+func favcatIDs(v any) ([]int, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var values []any
+	switch xs := v.(type) {
+	case []any:
+		values = xs
+	case []int:
+		values = make([]any, 0, len(xs))
+		for _, x := range xs {
+			values = append(values, x)
+		}
+	default:
+		return nil, errors.New("excluded_favcats must be an array of integers from 0 to 9")
+	}
+	out := make([]int, 0, len(values))
+	seen := map[int]bool{}
+	for _, value := range values {
+		var id int
+		switch x := value.(type) {
+		case float64:
+			if x != math.Trunc(x) {
+				return nil, errors.New("excluded_favcats must be an array of integers from 0 to 9")
+			}
+			id = int(x)
+		case int:
+			id = x
+		default:
+			return nil, errors.New("excluded_favcats must be an array of integers from 0 to 9")
+		}
+		if id < 0 || id > 9 {
+			return nil, errors.New("excluded_favcats must be integers from 0 to 9")
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out, nil
 }
 
 func normalizeGalleryCategoryQuery(c *subscription.Config, settings config.Settings) error {

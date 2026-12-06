@@ -37,6 +37,8 @@ export default {
     preset_toplist_alltime: "All Time (alltime)",
     preset_favcat_item: "Favorites {id} (favorites:{id})",
     preset_select: "Select Preset",
+    excluded_tags: "Excluded tags",
+    excluded_favcats: "Excluded favorite folders",
     keywords: "Keywords",
     interval: "Fetch interval (seconds); 0 disables automatic fetching",
     auto_archive: "Automatic archiving",
