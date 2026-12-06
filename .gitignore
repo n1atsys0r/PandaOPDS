@@ -66,3 +66,6 @@ app/webui/dist/
 
 # Runtime Go settings can contain account credentials
 /config/settings.toml
+
+# Other
+.plans/
