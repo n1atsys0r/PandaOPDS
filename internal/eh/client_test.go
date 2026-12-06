@@ -161,15 +161,24 @@ func TestEmptyEHProfileDisablesUConfigRequests(t *testing.T) {
 	}
 }
 
-func TestListURLUsesExactlyOneExtendedLayoutParameter(t *testing.T) {
+func TestListURLUsesExactlyOneInlineSetParameter(t *testing.T) {
 	cfg := config.Settings{EHSite: "e-hentai"}
 	client := NewClient(cfg, nil, NewThrottle(cfg))
-	list, err := url.Parse(client.ListURL("latest", "", url.Values{"inline_set": {"wrong", "duplicate"}}))
+	// E-Hentai accepts a single inline_set token, so duplicates collapse and the
+	// caller's token (a favorites sort) wins over the default layout.
+	list, err := url.Parse(client.ListURL("latest", "", url.Values{"inline_set": {"fs_p", "dm_e"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := list.Query()["inline_set"]; len(got) != 1 || got[0] != "fs_p" {
+		t.Fatalf("list inline_set=%v, want exactly [fs_p]", got)
+	}
+	list, err = url.Parse(client.ListURL("latest", "", nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := list.Query()["inline_set"]; len(got) != 1 || got[0] != "dm_e" {
-		t.Fatalf("list inline_set=%v, want exactly [dm_e]", got)
+		t.Fatalf("default list inline_set=%v, want exactly [dm_e]", got)
 	}
 	toplist, err := url.Parse(client.ToplistURL("yesterday", 1))
 	if err != nil {

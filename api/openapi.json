@@ -8596,6 +8596,10 @@
           "hidden": {
             "type": "boolean"
           },
+          "superseded": {
+            "type": "boolean",
+            "description": "The gallery was replaced by a newer version of the same work. The entry stays listed because the replaced gallery is still readable upstream."
+          },
           "first_seen_at": {
             "type": "string",
             "format": "date-time"

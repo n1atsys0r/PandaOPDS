@@ -30,12 +30,15 @@ type GalleryListItem struct {
 }
 
 type GalleryPageInfo struct {
-	Galleries  []GalleryListItem `json:"galleries"`
-	NextGID    string            `json:"next_gid,omitempty"`
-	PrevGID    string            `json:"prev_gid,omitempty"`
-	TotalCount *int              `json:"total_count,omitempty"`
-	NextPage   *int              `json:"next_page,omitempty"`
-	FavcatMap  map[int]string    `json:"favcat_map,omitempty"`
+	Galleries []GalleryListItem `json:"galleries"`
+	// Layout reports the upstream list layout that produced Galleries
+	// (extended, compact, minimal, thumbnail). Empty when unrecognized.
+	Layout     string         `json:"-"`
+	NextGID    string         `json:"next_gid,omitempty"`
+	PrevGID    string         `json:"prev_gid,omitempty"`
+	TotalCount *int           `json:"total_count,omitempty"`
+	NextPage   *int           `json:"next_page,omitempty"`
+	FavcatMap  map[int]string `json:"favcat_map,omitempty"`
 }
 
 type Thumbnail struct {

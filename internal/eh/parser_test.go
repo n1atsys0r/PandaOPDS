@@ -1,6 +1,9 @@
 package eh
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 const extendedSiblingCellListHTML = `<!doctype html><html><body>
 <div id="nb" class="nosel"><div><a href="https://e-hentai.org/">Front Page</a></div></div>
@@ -261,5 +264,26 @@ func TestParseDetailPageExactRatingFromLabelAndScript(t *testing.T) {
 	}
 	if detail3.Rating != 0 {
 		t.Fatalf("detail3.Rating = %v, want 0", detail3.Rating)
+	}
+}
+
+func TestParseListPageReportsLayout(t *testing.T) {
+	info, err := ParseListPage(extendedSiblingCellListHTML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Layout != "extended" {
+		t.Fatalf("layout=%q, want extended", info.Layout)
+	}
+	compact := strings.Replace(extendedSiblingCellListHTML, `class="itg glte"`, `class="itg gltc"`, 1)
+	info, err = ParseListPage(compact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Layout != "compact" {
+		t.Fatalf("compact layout=%q, want compact", info.Layout)
+	}
+	if info, err = ParseListPage(`<html><body></body></html>`); err != nil || info.Layout != "" {
+		t.Fatalf("empty page layout=%q err=%v", info.Layout, err)
 	}
 }

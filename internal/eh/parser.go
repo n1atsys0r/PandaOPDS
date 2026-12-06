@@ -168,12 +168,16 @@ func ParseListPage(src string) (GalleryPageInfo, error) {
 	out := GalleryPageInfo{Galleries: []GalleryListItem{}, FavcatMap: ParseFavoritesCategories(src)}
 	// EH list page row classes vary by layout; collect visible gallery anchors
 	// and de-duplicate by gid while using the nearest gallery row container.
+	layout := ""
 	for _, a := range all(doc, func(n *xhtml.Node) bool { return n.Type == xhtml.ElementNode && n.Data == "a" && attr(n, "href") != "" }) {
 		gid, token, ok := parseGalleryURL(attr(a, "href"))
 		if !ok {
 			continue
 		}
 		row, view, knownLayout := knownListRow(a)
+		if knownLayout && layout == "" {
+			layout = view
+		}
 		if !knownLayout {
 			row = a
 			for p := 0; p < 8 && row.Parent != nil; p++ {
@@ -335,6 +339,7 @@ func ParseListPage(src string) (GalleryPageInfo, error) {
 			}
 		}
 	}
+	out.Layout = layout
 	return out, nil
 }
 

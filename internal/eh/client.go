@@ -516,12 +516,19 @@ func (c *Client) ListURL(query, next string, extra url.Values) string {
 		q.Set("next", next)
 	}
 	for k, vs := range extra {
+		if k == "inline_set" {
+			continue
+		}
 		for _, v := range vs {
 			q.Add(k, v)
 		}
 	}
-	q.Set("inline_set", "dm_e")
+	// E-Hentai accepts exactly one inline_set token per request; callers pick the
+	// single setting they need (layout or a favorites sort) and everything else
+	// keeps the stored profile value.
+	q.Set("inline_set", InlineSetToken(extra))
 	u.RawQuery = q.Encode()
 	return u.String()
 }
+
 func (c *Client) Close() error { return nil }

@@ -79,3 +79,32 @@ func lineageAncestors(snapshot map[string]any, target eh.GalleryRef) []eh.Galler
 	}
 	return out
 }
+
+// absorbSubscriptionLineage carries a favorited work's reading position over to
+// a version discovered by a subscription scan. The archive ingest hook does the
+// same for downloaded payloads; this path covers galleries that are only read
+// online, where nothing else would ever link the two identities.
+func (s *Server) absorbSubscriptionLineage(target eh.GalleryRef, ancestors []eh.GalleryRef) {
+	if s == nil || s.Progression == nil || target.GID <= 0 || target.Token == "" {
+		return
+	}
+	for _, ancestor := range ancestors {
+		if ancestor.GID <= 0 || ancestor.Token == "" || ancestor == target {
+			continue
+		}
+		if err := s.Progression.Observe(ancestor.GID, ancestor.Token, target.GID, target.Token); err != nil && s.Logger != nil {
+			s.Logger.Printf("subscription lineage: progression %d/%s -> %d/%s not absorbed: %v", ancestor.GID, ancestor.Token, target.GID, target.Token, err)
+			continue
+		}
+		if s.Store == nil {
+			continue
+		}
+		rootGID, rootToken, ok := s.Store.RootIdentity(ancestor.GID, ancestor.Token)
+		if !ok {
+			continue
+		}
+		if _, err := s.Store.MarkSuperseded(rootGID, rootToken, target); err != nil && s.Logger != nil {
+			s.Logger.Printf("subscription lineage: archive %d/%s not marked superseded: %v", rootGID, rootToken, err)
+		}
+	}
+}

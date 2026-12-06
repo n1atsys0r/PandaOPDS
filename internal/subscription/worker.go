@@ -37,6 +37,7 @@ type Worker struct {
 	cancel                 context.CancelFunc
 	wg                     sync.WaitGroup
 	dispatchEnabled        bool
+	lineageHook            func(target eh.GalleryRef, ancestors []eh.GalleryRef)
 	started                bool
 	stopping               bool
 	maxConcurrent          int
@@ -103,6 +104,15 @@ func (w *Worker) Start() error {
 		}
 	}()
 	return nil
+}
+
+// SetLineageHook registers the callback that absorbs reading progress into a
+// newly discovered gallery version. The worker only resolves lineage through
+// gdata; the hook owns progression state.
+func (w *Worker) SetLineageHook(fn func(target eh.GalleryRef, ancestors []eh.GalleryRef)) {
+	w.mu.Lock()
+	w.lineageHook = fn
+	w.mu.Unlock()
 }
 
 func (w *Worker) EnableDispatch() {
@@ -266,9 +276,13 @@ func (w *Worker) runOne(ctx context.Context, id, runID string, c Config) error {
 		if e != nil {
 			break
 		}
-		_, e = w.Store.AddPage(ctx, id, runID, c.Revision, pages, cursor, baseComplete, c.AutoDownload, items)
+		var newIDs []int64
+		newIDs, e = w.Store.AddPage(ctx, id, runID, c.Revision, pages, cursor, baseComplete, c.AutoDownload, items)
 		if e != nil {
 			break
+		}
+		if IsFavoritesSubscription(c) && len(newIDs) > 0 {
+			w.reconcileLineage(ctx, id, newIDs)
 		}
 		count += len(items)
 		if windowEnded {
@@ -1554,10 +1568,10 @@ func (w *Worker) fetchSubscriptionPage(ctx context.Context, c Config, cursor str
 		case preset == "watched":
 			return w.Service.Watched(ctx, cursor, extra)
 		case preset == "favorites":
-			return w.Service.Favorites(ctx, cursor, "")
+			return w.Service.FavoritesSearch(ctx, cursor, "", "", favoritesScanFilters())
 		case strings.HasPrefix(preset, "favorites:"):
 			favcat := strings.TrimPrefix(preset, "favorites:")
-			return w.Service.Favorites(ctx, cursor, favcat)
+			return w.Service.FavoritesSearch(ctx, cursor, favcat, "", favoritesScanFilters())
 		case strings.HasPrefix(preset, "toplist:"):
 			period := strings.TrimPrefix(preset, "toplist:")
 			return w.Service.Toplist(ctx, period, pageNumber)
@@ -1566,6 +1580,15 @@ func (w *Worker) fetchSubscriptionPage(ctx context.Context, c Config, cursor str
 		}
 	}
 	return w.Service.Search(ctx, stringVal(c.Query["keywords"]), cursor, extra)
+}
+
+// favoritesScanFilters pins the publish-time order for favorites scans: a newer
+// version of a favorited work has a newer publish date, so it surfaces on the
+// first page instead of staying buried at its original favorited position.
+func favoritesScanFilters() url.Values {
+	// Category filters stay local for favorites presets (upstream support is
+	// unreliable), so the only upstream parameter added here is the sort token.
+	return url.Values{"inline_set": {eh.InlineSetFavoritesPublished}}
 }
 
 func (w *Worker) fetchSubscriptionPageQueued(ctx context.Context, c Config, cursor string, pageNumber int) (eh.GalleryPageInfo, error) {
@@ -1583,4 +1606,65 @@ func (w *Worker) fetchSubscriptionPageQueued(ctx context.Context, c Config, curs
 
 func (w *Worker) runSourcePage(ctx context.Context, c Config, cursor string) (eh.GalleryPageInfo, error) {
 	return w.fetchSubscriptionPage(ctx, c, cursor, 1)
+}
+
+// reconcileLineage links freshly discovered favorites to their local
+// predecessors. One gdata request covers a whole page (batched by the client at
+// 25 galleries), and nothing here spends GP: gdata is free and the hook only
+// moves local progression state.
+func (w *Worker) reconcileLineage(ctx context.Context, subscriptionID string, publicationIDs []int64) {
+	if w.Service == nil || w.Service.Client == nil || len(publicationIDs) == 0 {
+		return
+	}
+	refs, err := w.Store.IdentitiesForPublicationIDs(ctx, publicationIDs)
+	if err != nil || len(refs) == 0 {
+		if err != nil && w.Logger != nil {
+			w.Logger.Printf("subscription lineage: identities unavailable: %v", err)
+		}
+		return
+	}
+	metadata, err := w.Service.Client.GDataBatch(ctx, refs)
+	if err != nil {
+		if w.Logger != nil {
+			w.Logger.Printf("subscription lineage: gdata failed: %v", err)
+		}
+		return
+	}
+	for _, m := range metadata {
+		target := eh.GalleryRef{GID: m.GID, Token: strings.ToLower(m.Token)}
+		ancestors := lineageAncestors(m, target)
+		if len(ancestors) == 0 {
+			continue
+		}
+		w.mu.Lock()
+		hook := w.lineageHook
+		w.mu.Unlock()
+		if hook != nil {
+			hook(target, ancestors)
+		}
+		if err = w.Store.SupersedeItems(ctx, subscriptionID, ancestors); err != nil && w.Logger != nil {
+			w.Logger.Printf("subscription lineage: supersede items failed: %v", err)
+		}
+	}
+}
+
+// lineageAncestors returns the predecessor candidates in strength order: the
+// direct parent first, then the first gallery of the chain. E-Hentai assigns
+// gids monotonically, so a candidate that is not older than the target is not a
+// predecessor and must never be superseded.
+func lineageAncestors(m eh.GalleryMetadata, target eh.GalleryRef) []eh.GalleryRef {
+	candidates := []eh.GalleryRef{
+		{GID: m.ParentGID, Token: strings.ToLower(m.ParentKey)},
+		{GID: m.FirstGID, Token: strings.ToLower(m.FirstKey)},
+	}
+	seen := make(map[eh.GalleryRef]bool, len(candidates))
+	out := make([]eh.GalleryRef, 0, len(candidates))
+	for _, ref := range candidates {
+		if ref.GID <= 0 || ref.Token == "" || ref == target || ref.GID >= target.GID || seen[ref] {
+			continue
+		}
+		seen[ref] = true
+		out = append(out, ref)
+	}
+	return out
 }

@@ -52,7 +52,7 @@ func TestCanceledHomepageListLockWaitDoesNotDispatchUpstream(t *testing.T) {
 		return replayResponse(r, 200, `<html>unexpected</html>`), nil
 	}))
 	defer service.Close()
-	unlock, err := service.acquireList(context.Background(), "list:popular??")
+	unlock, err := service.acquireList(context.Background(), "list:popular??inline_set=dm_e")
 	if err != nil {
 		t.Fatal(err)
 	}

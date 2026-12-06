@@ -157,3 +157,29 @@ func TestDocumentsSupersededViewKeepsAvailableIdentity(t *testing.T) {
 		t.Fatalf("available view dropped a stored archive: %v", available)
 	}
 }
+
+func TestAbsorbSubscriptionLineageMovesProgressToNewVersion(t *testing.T) {
+	s := lineageServer(t)
+	seedLineageShelf(t, s, 100, "aaaa", map[string]any{"title": "V1"})
+	if _, _, err := s.Progression.Put(100, "aaaa", progression.Document{Modified: time.Now().UTC(), Device: progression.Device{ID: "urn:uuid:reader", Name: "Reader"}, Progression: 0.4}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A subscription scan discovered 200/bbbb and gdata reported 100/aaaa as its
+	// predecessor. No archive payload exists for the new version.
+	s.absorbSubscriptionLineage(eh.GalleryRef{GID: 200, Token: "bbbb"}, []eh.GalleryRef{{GID: 100, Token: "aaaa"}})
+
+	docs, err := s.Progression.Get(200, "bbbb")
+	if err != nil || len(docs) != 1 || docs[0].Progression != 0.4 {
+		t.Fatalf("absorbed progression=%#v err=%v", docs, err)
+	}
+	// The old identity resolves through the alias to the same record, so opening
+	// the previous version still shows the reader's position.
+	old, err := s.Progression.Get(100, "aaaa")
+	if err != nil || len(old) != 1 || old[0].Progression != 0.4 {
+		t.Fatalf("predecessor progression=%#v err=%v", old, err)
+	}
+	if target, ok := s.Store.SupersededBy(100, "aaaa"); !ok || target.GID != 200 {
+		t.Fatalf("superseded_by=%#v ok=%t", target, ok)
+	}
+}

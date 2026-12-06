@@ -212,6 +212,7 @@ func New(settings config.Settings, logger *log.Logger) (*Server, error) {
 	}
 	s.Subscriptions = subscription.NewWorker(database.DB, service, s.Archives, documents, settings)
 	s.Subscriptions.Logger = logger
+	s.Subscriptions.SetLineageHook(s.absorbSubscriptionLineage)
 	for _, id := range autoArchiveDisabled {
 		if err := s.Subscriptions.CancelSubscription(context.Background(), id); err != nil {
 			s.Archives.Close()

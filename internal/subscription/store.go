@@ -415,7 +415,7 @@ func (s *Store) ListItems(ctx context.Context, q ItemQuery) ([]map[string]any, i
 	if e := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT p.id`+base+group+`)`, args...).Scan(&total); e != nil {
 		return nil, 0, e
 	}
-	query := `SELECT p.id,p.gid,p.token,p.metadata_json,p.title,p.title_jpn,p.cover_url,GROUP_CONCAT(DISTINCT si.subscription_id),SUM(CASE WHEN si.inspected=1 THEN 1 ELSE 0 END),SUM(CASE WHEN si.hidden=1 THEN 1 ELSE 0 END),COUNT(*),MIN(si.first_seen_at),MAX(si.last_seen_at),(SELECT GROUP_CONCAT(d.id) FROM documents d WHERE d.publication_id=p.id AND d.status='available'),EXISTS(SELECT 1 FROM documents d WHERE d.publication_id=p.id AND d.status='available'),(SELECT j.status FROM download_jobs j WHERE j.provider=p.provider AND j.gid=p.gid AND j.token=p.token ORDER BY j.created_at DESC LIMIT 1),EXISTS(SELECT 1 FROM covers c WHERE c.publication_id=p.id),(SELECT pr.progression FROM progressions pr WHERE pr.target_type='eh' AND pr.target_id=(p.gid || '/' || lower(p.token)) LIMIT 1),(SELECT pr.modified FROM progressions pr WHERE pr.target_type='eh' AND pr.target_id=(p.gid || '/' || lower(p.token)) LIMIT 1)` + base + group + ` ORDER BY MIN(si.first_seen_at) DESC,p.id DESC LIMIT ? OFFSET ?`
+	query := `SELECT p.id,p.gid,p.token,p.metadata_json,p.title,p.title_jpn,p.cover_url,GROUP_CONCAT(DISTINCT si.subscription_id),SUM(CASE WHEN si.inspected=1 THEN 1 ELSE 0 END),SUM(CASE WHEN si.hidden=1 THEN 1 ELSE 0 END),SUM(CASE WHEN si.superseded_at<>'' THEN 1 ELSE 0 END),COUNT(*),MIN(si.first_seen_at),MAX(si.last_seen_at),(SELECT GROUP_CONCAT(d.id) FROM documents d WHERE d.publication_id=p.id AND d.status='available'),EXISTS(SELECT 1 FROM documents d WHERE d.publication_id=p.id AND d.status='available'),(SELECT j.status FROM download_jobs j WHERE j.provider=p.provider AND j.gid=p.gid AND j.token=p.token ORDER BY j.created_at DESC LIMIT 1),EXISTS(SELECT 1 FROM covers c WHERE c.publication_id=p.id),(SELECT pr.progression FROM progressions pr WHERE pr.target_type='eh' AND pr.target_id=(p.gid || '/' || lower(p.token)) LIMIT 1),(SELECT pr.modified FROM progressions pr WHERE pr.target_type='eh' AND pr.target_id=(p.gid || '/' || lower(p.token)) LIMIT 1)` + base + group + ` ORDER BY MIN(si.first_seen_at) DESC,p.id DESC LIMIT ? OFFSET ?`
 	params := append(append([]any{}, args...), q.PerPage, (q.Page-1)*q.PerPage)
 	rows, e := s.db.QueryContext(ctx, query, params...)
 	if e != nil {
@@ -426,17 +426,17 @@ func (s *Store) ListItems(ctx context.Context, q ItemQuery) ([]map[string]any, i
 	for rows.Next() {
 		var pubID, gid int
 		var token, raw, title, titleJPN, coverURL, members, first, last string
-		var inspected, hidden, count int
+		var inspected, hidden, superseded, count int
 		var docs sql.NullString
 		var archived int
 		var download sql.NullString
 		var cachedCover int
 		var progVal sql.NullFloat64
 		var progMod sql.NullString
-		if e = rows.Scan(&pubID, &gid, &token, &raw, &title, &titleJPN, &coverURL, &members, &inspected, &hidden, &count, &first, &last, &docs, &archived, &download, &cachedCover, &progVal, &progMod); e != nil {
+		if e = rows.Scan(&pubID, &gid, &token, &raw, &title, &titleJPN, &coverURL, &members, &inspected, &hidden, &superseded, &count, &first, &last, &docs, &archived, &download, &cachedCover, &progVal, &progMod); e != nil {
 			return nil, 0, e
 		}
-		item := map[string]any{"publication_id": pubID, "gid": gid, "token": token, "inspected": inspected == count, "hidden": hidden == count, "first_seen_at": first, "last_seen_at": last, "archived": archived != 0, "document_ids": []string{}, "download_status": download.String}
+		item := map[string]any{"publication_id": pubID, "gid": gid, "token": token, "inspected": inspected == count, "hidden": hidden == count, "superseded": superseded == count, "first_seen_at": first, "last_seen_at": last, "archived": archived != 0, "document_ids": []string{}, "download_status": download.String}
 		if progVal.Valid {
 			item["progression"] = progVal.Float64
 		}
@@ -612,6 +612,55 @@ func publicationColumns(m map[string]any) pubColumns {
 		c.tagsJSON = marshal(tags)
 	}
 	return c
+}
+
+// IdentitiesForPublicationIDs maps publication row ids back to EH identities so
+// a finished page can be checked for version lineage.
+func (s *Store) IdentitiesForPublicationIDs(ctx context.Context, ids []int64) ([]eh.GalleryRef, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	args := make([]any, 0, len(ids))
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT gid,token FROM publications WHERE provider='eh' AND id IN (`+placeholders(len(ids))+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]eh.GalleryRef, 0, len(ids))
+	for rows.Next() {
+		var ref eh.GalleryRef
+		if err = rows.Scan(&ref.GID, &ref.Token); err != nil {
+			return nil, err
+		}
+		out = append(out, ref)
+	}
+	return out, rows.Err()
+}
+
+// SupersedeItems records that an item's identity was replaced by a newer
+// version of the same work. The row stays visible: the replaced gallery is still
+// readable upstream and clients may have it open. Only its queued automatic
+// download is dropped, because the replaced version is no longer the current one.
+func (s *Store) SupersedeItems(ctx context.Context, subscriptionID string, replaced []eh.GalleryRef) error {
+	if len(replaced) == 0 {
+		return nil
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, ref := range replaced {
+		_, err = tx.ExecContext(ctx, `UPDATE subscription_items SET superseded_at=?,pending_auto=0 WHERE subscription_id=? AND superseded_at='' AND publication_id=(SELECT id FROM publications WHERE provider='eh' AND gid=? AND token=?)`, now, subscriptionID, ref.GID, strings.ToLower(ref.Token))
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) MarkItems(ctx context.Context, ids []string, gid int, token string, inspected, hidden *bool) error {

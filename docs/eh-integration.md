@@ -12,6 +12,8 @@ Go 实现位于 `internal/eh/`。本页记录上游交互和运行语义；HTTP 
 
 详情页解析器支持新版 `#gdt` 缩略图结构（包括 `data-orghash`/MPV 链接）和旧版 `.gdtm`/`.gdtl` 结构。页面 URL 映射缓存图片页地址，默认 TTL 为 1 小时（`PAGE_URL_TTL_SECONDS`）；列表解析缓存默认 10 分钟（`LIST_CACHE_TTL_SECONDS`），解析时也缓存封面 URL。图片字节走独立磁盘 LRU，默认上限 4 GB、按 7 天淘汰；`CACHE_DIR`、`CACHE_MAX_GB` 和 `IMAGE_CACHE_ENABLED` 控制该层。详情 URL 映射和图片字节缓存用途不同，清理/命中不能相互替代。归档 zip 则是独立的长期缓存，见[归档说明](archive.md)。
 
+列表请求携带单个 `inline_set` 取值：默认 `dm_e` 选定 Extended 布局（完整标签、评分、发布时间、页数），收藏扫描用 `fs_p`、收藏目录用 `fs_f` 切换排序。E-Hentai 一次请求只接受一个取值（空格、逗号、重复参数、数组形式均无效），且该值会写入当前 uconfig profile，因此布局作为 profile 持久偏好维护：若收藏排序请求返回非 Extended 布局，服务会重新钉一次 `dm_e` 并重发该请求（每请求最多一次，未修复成功则 10 分钟内不再尝试），降级结果不入缓存。列表缓存键包含 `inline_set` 取值，排序不同的页面不会互相复用。
+
 ## 限流与失败处理
 
 HTML/API、原图、缩略图请求使用不同并发类别，并由 `internal/eh/throttle.go` 执行请求间隔和熔断。网络读写错误按重试配置退避重试；403/503 与明确的 fatal server error 会重试。图像源 URL 失效时服务可重新解析详情页 URL；图片页提供 reload key 时可附带 `nl` 重试。

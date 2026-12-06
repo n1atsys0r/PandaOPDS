@@ -115,10 +115,22 @@ func migrate(db *sql.DB) error {
 	if err = tx.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		return err
 	}
-	if version > 11 {
+	if version > 12 {
 		return fmt.Errorf("database schema version %d is newer than this application supports", version)
 	}
+	if version == 12 {
+		return tx.Commit()
+	}
 	if version == 11 {
+		if err := addColumnIfMissing(tx, "subscription_items", "superseded_at", `ALTER TABLE subscription_items ADD COLUMN superseded_at TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`PRAGMA user_version=12`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(12,?)`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			return err
+		}
 		return tx.Commit()
 	}
 	if version == 10 {
@@ -304,7 +316,7 @@ CREATE TABLE IF NOT EXISTS progression_aliases(alias TEXT PRIMARY KEY, target_id
 CREATE INDEX IF NOT EXISTS progression_alias_target ON progression_aliases(target_type,target_id);
 CREATE TABLE IF NOT EXISTS progression_protected(target_type TEXT NOT NULL, target_id TEXT NOT NULL, PRIMARY KEY(target_type,target_id));
 CREATE TABLE IF NOT EXISTS subscriptions(id TEXT PRIMARY KEY, name TEXT NOT NULL, source TEXT NOT NULL, query_json TEXT NOT NULL, interval_seconds INTEGER NOT NULL DEFAULT 3600, enabled INTEGER NOT NULL DEFAULT 1, auto_download INTEGER NOT NULL DEFAULT 0, download_rules_json TEXT NOT NULL DEFAULT '{}', revision INTEGER NOT NULL DEFAULT 1, baseline_complete INTEGER NOT NULL DEFAULT 0, exclude_from_all INTEGER NOT NULL DEFAULT 0, last_run_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS subscription_items(subscription_id TEXT NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE, publication_id INTEGER NOT NULL REFERENCES publications(id), first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, last_seen_run TEXT NOT NULL DEFAULT '', inspected INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, remote_member INTEGER NOT NULL DEFAULT 1, first_seen_revision INTEGER NOT NULL DEFAULT 1, baseline_item INTEGER NOT NULL DEFAULT 1, pending_auto INTEGER NOT NULL DEFAULT 0, favcat INTEGER, purged INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(subscription_id,publication_id));
+CREATE TABLE IF NOT EXISTS subscription_items(subscription_id TEXT NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE, publication_id INTEGER NOT NULL REFERENCES publications(id), first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, last_seen_run TEXT NOT NULL DEFAULT '', inspected INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, remote_member INTEGER NOT NULL DEFAULT 1, first_seen_revision INTEGER NOT NULL DEFAULT 1, baseline_item INTEGER NOT NULL DEFAULT 1, pending_auto INTEGER NOT NULL DEFAULT 0, favcat INTEGER, purged INTEGER NOT NULL DEFAULT 0, superseded_at TEXT NOT NULL DEFAULT '', PRIMARY KEY(subscription_id,publication_id));
 CREATE INDEX IF NOT EXISTS subscription_items_order ON subscription_items(subscription_id,first_seen_at DESC,publication_id DESC);
 CREATE TABLE IF NOT EXISTS subscription_runs(id TEXT PRIMARY KEY, subscription_id TEXT NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE, started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, cursor TEXT NOT NULL DEFAULT '', pages INTEGER NOT NULL DEFAULT 0, results INTEGER NOT NULL DEFAULT 0, error TEXT, complete INTEGER NOT NULL DEFAULT 0, coverage TEXT NOT NULL DEFAULT 'unknown');
 CREATE TABLE IF NOT EXISTS download_jobs(id TEXT PRIMARY KEY, provider TEXT NOT NULL, gid INTEGER NOT NULL, token TEXT NOT NULL, quality TEXT NOT NULL, status TEXT NOT NULL, stage TEXT NOT NULL, automatic INTEGER NOT NULL DEFAULT 0, force INTEGER NOT NULL DEFAULT 0, suppress_auto INTEGER NOT NULL DEFAULT 0, intent_json TEXT NOT NULL DEFAULT '{}', error TEXT, document_id TEXT REFERENCES documents(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
@@ -316,7 +328,7 @@ CREATE TABLE IF NOT EXISTS archive_delete_intents(id TEXT PRIMARY KEY,provider T
 CREATE TABLE IF NOT EXISTS archive_delete_payloads(intent_id TEXT NOT NULL REFERENCES archive_delete_intents(id) ON DELETE CASCADE,archive_path TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('pending','deleted','needs_review')),expected_size INTEGER NOT NULL,expected_mtime_ns INTEGER NOT NULL,expected_sha256 TEXT NOT NULL,error TEXT,PRIMARY KEY(intent_id,archive_path));
 CREATE TABLE IF NOT EXISTS legacy_imports(name TEXT PRIMARY KEY, completed_at TEXT NOT NULL, details_json TEXT NOT NULL DEFAULT '{}');
 CREATE TABLE IF NOT EXISTS app_state(state_key TEXT PRIMARY KEY,value_json TEXT NOT NULL,updated_at TEXT NOT NULL);
-PRAGMA user_version=8;`)
+PRAGMA user_version=12;`)
 	if err != nil {
 		return err
 	}
@@ -327,7 +339,7 @@ PRAGMA user_version=8;`)
 	if err := migrateArchiveAssociationIdentity(tx); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`PRAGMA user_version=11; INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(10,?); INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(11,?);`, time.Now().UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+	if _, err := tx.Exec(`PRAGMA user_version=12; INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(10,?); INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(11,?); INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(12,?);`, time.Now().UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		return err
 	}
 	return tx.Commit()

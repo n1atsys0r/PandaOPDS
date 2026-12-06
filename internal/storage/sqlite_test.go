@@ -61,7 +61,7 @@ INSERT INTO schema_migrations(version,applied_at)VALUES(1,'old');PRAGMA user_ver
 		t.Fatalf("reopen migrated database: %v", err)
 	}
 	defer reopened.Close()
-	for _, check := range []struct{ table, column string }{{"documents", "progression_gid"}, {"download_jobs", "force"}, {"download_jobs", "intent_json"}, {"subscription_items", "favcat"}, {"subscription_items", "purged"}, {"publications", "metadata_level"}, {"archive_versions", "source_sha256"}, {"download_job_sources", "requested_quality"}, {"subscription_runs", "coverage"}, {"subscriptions", "exclude_from_all"}, {"document_pages", "width"}, {"document_pages", "height"}} {
+	for _, check := range []struct{ table, column string }{{"documents", "progression_gid"}, {"download_jobs", "force"}, {"download_jobs", "intent_json"}, {"subscription_items", "favcat"}, {"subscription_items", "purged"}, {"subscription_items", "superseded_at"}, {"publications", "metadata_level"}, {"archive_versions", "source_sha256"}, {"download_job_sources", "requested_quality"}, {"subscription_runs", "coverage"}, {"subscriptions", "exclude_from_all"}, {"document_pages", "width"}, {"document_pages", "height"}} {
 		rows, err := reopened.Query(`PRAGMA table_info(` + check.table + `)`)
 		if err != nil {
 			t.Fatal(err)

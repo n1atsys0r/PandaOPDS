@@ -56,6 +56,7 @@ type Service struct {
 	myTagsAt       time.Time
 	myTagsSeen     bool
 	translator     *TagTranslator
+	layoutPinAt    time.Time
 	memHits        atomic.Int64
 	memMisses      atomic.Int64
 }
@@ -149,6 +150,9 @@ func (s *Service) GetList(ctx context.Context, query, next string, extra url.Val
 	for k, v := range adv {
 		params[k] = append(params[k], v...)
 	}
+	// One inline_set token per request; it also partitions the list cache so a
+	// publish-time scan and a favorited-time feed never share a page.
+	token := NormalizeInlineSet(params)
 	cacheKey := query + "?" + next + "?" + params.Encode()
 	s.mu.Lock()
 	if !bypass {
@@ -185,9 +189,28 @@ func (s *Service) GetList(ctx context.Context, query, next string, extra url.Val
 	if err != nil {
 		return GalleryPageInfo{}, err
 	}
+	// Favorites sort tokens only apply their ordering; the layout comes from the
+	// stored profile. If the operator changed that layout, pin Extended once and
+	// re-read so list metadata (tags, publish time, page count) stays complete.
+	if IsFavoritesSortToken(token) && info.Layout != "" && info.Layout != "extended" && s.layoutRepairDue() {
+		repaired := false
+		if pinErr := s.pinExtendedLayout(ctx); pinErr == nil {
+			if retryRaw, _, retryErr := s.Client.Get(ctx, s.Client.ListURL(clean, next, params), KindHTML); retryErr == nil {
+				if retried, parseErr := ParseListPage(string(retryRaw)); parseErr == nil && retried.Layout == "extended" {
+					info = retried
+					repaired = true
+				}
+			}
+		}
+		s.recordLayoutRepair(repaired)
+	}
 	ttl := time.Duration(s.Settings.ListCacheTTLSeconds) * time.Second
 	s.mu.Lock()
-	put(s.lists, cacheKey, info, ttl)
+	// A degraded layout is never cached: the next request retries the repair
+	// instead of serving truncated metadata for the whole TTL.
+	if !IsFavoritesSortToken(token) || info.Layout == "extended" {
+		put(s.lists, cacheKey, info, ttl)
+	}
 	for _, item := range info.Galleries {
 		if item.CoverURL != "" {
 			put(s.cover, fmt.Sprintf("%d:%s", item.GID, item.Token), item.CoverURL, time.Duration(s.Settings.PageURLTTLSeconds)*time.Second)
@@ -195,6 +218,36 @@ func (s *Service) GetList(ctx context.Context, query, next string, extra url.Val
 	}
 	s.mu.Unlock()
 	return info, nil
+}
+
+// layoutRepairDue throttles the layout repair. A profile whose layout is set to
+// something other than Extended on purpose would otherwise pay two extra
+// requests on every favorites read.
+func (s *Service) layoutRepairDue() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.layoutPinAt.IsZero() || time.Since(s.layoutPinAt) >= layoutRepairCooldown
+}
+
+func (s *Service) recordLayoutRepair(repaired bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if repaired {
+		s.layoutPinAt = time.Time{}
+		return
+	}
+	s.layoutPinAt = time.Now()
+}
+
+// pinExtendedLayout re-applies the Extended list layout to the active uconfig
+// profile. It is the repair step for a favorites response rendered in another
+// layout and runs at most once per degraded request.
+const layoutRepairCooldown = 10 * time.Minute
+
+func (s *Service) pinExtendedLayout(ctx context.Context) error {
+	params := url.Values{"inline_set": {InlineSetLayoutExtended}}
+	_, _, err := s.Client.Get(ctx, s.Client.ListURL("", "", params), KindHTML)
+	return err
 }
 func (s *Service) Search(ctx context.Context, query, next string, extra url.Values) (GalleryPageInfo, error) {
 	if s.Settings.TagTranslationEnabled && s.translator != nil {
@@ -237,6 +290,11 @@ func (s *Service) FavoritesSearch(ctx context.Context, next string, favcat, sear
 	extra := url.Values{}
 	for key, values := range filters {
 		extra[key] = append([]string(nil), values...)
+	}
+	// Client-facing favorites feeds keep the stable favorited-time order unless
+	// the caller asks for the publish-time scan explicitly.
+	if _, ok := extra["inline_set"]; !ok {
+		extra.Set("inline_set", InlineSetFavoritesFavorited)
 	}
 	if favcat != "" {
 		extra.Set("favcat", favcat)
