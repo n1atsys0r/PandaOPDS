@@ -1528,9 +1528,17 @@ func (s *Server) applyLocalReading(ctx context.Context, pub map[string]any, d do
 		if p < len(pages) && pages[p].MIME != "" {
 			pageType = pages[p].MIME
 		}
+		number := p + s.Settings.PSEPageBase
+		// Rebuilding readingOrder must not drop the per-page preview that the
+		// upstream publication carries. pageThumb renders archived pages from
+		// the ZIP master, so the link keeps working without upstream access.
 		link := map[string]any{
-			"href": s.builder().Href(fmt.Sprintf("/stream/%d/%s/page/%d", gid, url.PathEscape(token), p+s.Settings.PSEPageBase)),
+			"href": s.builder().Href(fmt.Sprintf("/stream/%d/%s/page/%d", gid, url.PathEscape(token), number)),
 			"type": pageType,
+			"properties": map[string]any{"x:thumbnail": map[string]string{
+				"href": s.builder().Href(fmt.Sprintf("/image/%d/%s/page/%d/thumb", gid, url.PathEscape(token), number)),
+				"type": "image/jpeg",
+			}},
 		}
 		if p < len(pages) && pages[p].Width > 0 && pages[p].Height > 0 {
 			link["width"], link["height"] = pages[p].Width, pages[p].Height

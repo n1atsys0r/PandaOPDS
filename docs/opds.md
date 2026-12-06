@@ -9,7 +9,7 @@
 - OPDS 2.0 作品条目通过 `self` 提供 Divina 清单（`application/divina+json`），客户端可按需读取完整元数据和 `readingOrder`。作品的其他两个链接是原图库 `alternate` 和阅读进度。客户端迁移见 [Breaking Changes](breaking-changes.md)。
 - 作品条目和 publication 提供 OPDS Progression 1.0 链接（`rel=http://opds-spec.org/progression`，`application/opds-progression+json`），服务路径为 `/opds/progression/{gid}/{token}`。GET 返回当前进度或空响应；PUT 提交带 `modified`、`device`、`progression` 的 JSON，可选 `title` 和 URI `references`。新记录返回 201，更新或相同重试返回 200，过期或同时间冲突返回 409 Problem Details。进度保存在统一 SQLite 数据库中；旧 Bolt 文件仅在迁移时读取。可信旧归档/下载关联沿用 EH 进度身份，未证明身份的本地文件使用 document ID 进度路径。
 - 已关联本地归档的画廊 manifest 仍以**上游元数据为主、本地 ZIP 页面为准**：评论、标签和收藏归属等详情字段照常输出，`readingOrder`/`numberOfPages` 取自归档文件；仅当上游不可用时 metadata 回退到本地快照，使归档仍可离线阅读。
-- 本地退索引已知尺寸时，`readingOrder` 的每页项附带 `width`/`height`（原图像素），供客户端在加载前分配图像容器；未知时省略该字段。在线反代页与 OPDS 1.2（OPDS-PSE 无逐页尺寸字段）不提供尺寸。即使已归档页的图片响应也带 `X-Image-Width`/`X-Image-Height`，供读取当前页时即时使用。
+- 本地退索引已知尺寸时，`readingOrder` 的每页项附带 `width`/`height`（原图像素），供客户端在加载前分配图像容器；未知时省略该字段。在线反代页与 OPDS 1.2（OPDS-PSE 无逐页尺寸字段）不提供尺寸。即使已归档页的图片响应也带 `X-Image-Width`/`X-Image-Height`，供读取当前页时即时使用。每页项还带 `properties.x:thumbnail`（`/image/{gid}/{token}/page/{n}/thumb`，由本地归档页渲染）；未关联画廊的本地文档无逐页缩略图路由，其 document manifest 省略该属性。
 - `/stream/{gid}/{token}/page/{page}` 是两种目录共用的逐页图像代理。缩略图代理提供封面、内页预览及评论图片转发。
 - WebUI 与管理 API 另属 `/` 和 `/api/*` 命名空间；完整接口列表见 OpenAPI。
 

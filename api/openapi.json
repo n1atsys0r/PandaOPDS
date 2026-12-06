@@ -7893,6 +7893,26 @@
             "type": "integer",
             "minimum": 1,
             "description": "Pixel height of the linked page image. Present only when the local page index knows it (archived pages); omitted when unknown, so clients must treat it as optional. Webtoon pages can be much taller than they are wide."
+          },
+          "properties": {
+            "type": "object",
+            "description": "Optional per-link custom properties. readingOrder entries carry x:thumbnail when a per-page preview route exists for that page; an unlinked local document has only a cover route and omits it.",
+            "properties": {
+              "x:thumbnail": {
+                "type": "object",
+                "properties": {
+                  "href": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                }
+              },
+              "numberOfPages": {
+                "type": "integer"
+              }
+            }
           }
         }
       },

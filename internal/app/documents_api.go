@@ -209,10 +209,19 @@ func BuildDocumentPublication(d document.Document, settings config.Settings) map
 	for p := 0; p < d.PageCount; p++ {
 		number := p + settings.PSEPageBase
 		pageURL := fmt.Sprintf("/stream/documents/%s/page/%d", url.PathEscape(d.ID), number)
+		link := map[string]any{"href": href(pageURL), "type": "image/*"}
 		if d.GID != nil {
 			pageURL = fmt.Sprintf("/stream/%d/%s/page/%d", *d.GID, url.PathEscape(d.Token), number)
+			link["href"] = href(pageURL)
+			// A document linked to a gallery has a per-page preview route that
+			// renders the local ZIP page. Unlinked documents only expose a cover,
+			// so they omit x:thumbnail instead of advertising a dead link.
+			link["properties"] = map[string]any{"x:thumbnail": map[string]string{
+				"href": href(fmt.Sprintf("/image/%d/%s/page/%d/thumb", *d.GID, url.PathEscape(d.Token), number)),
+				"type": "image/jpeg",
+			}}
 		}
-		reading = append(reading, map[string]any{"href": href(pageURL), "type": "image/*"})
+		reading = append(reading, link)
 	}
 	return map[string]any{"metadata": map[string]any{"title": d.Title, "identifier": identifier, "numberOfPages": d.PageCount, "modified": d.UpdatedAt.UTC().Format(time.RFC3339)}, "links": links, "images": []map[string]string{{"href": href(thumb), "type": "application/octet-stream"}}, "readingOrder": reading}
 }
