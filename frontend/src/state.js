@@ -1630,7 +1630,11 @@ async function login(username, password) {
   }
 }
 
-function logout() {
+async function logout() {
+  try {
+    // Drop the server-side session cookie so native requests stop being authorized.
+    await api("/api/logout", { method: "POST" });
+  } catch {}
   state.authToken = "";
   localStorage.removeItem("pandaopds_auth");
   clearCoverCache();

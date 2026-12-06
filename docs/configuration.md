@@ -30,7 +30,7 @@ Compose 用命名卷保存图片缓存和归档，并将宿主机的 `./config` 
 | `IGNEOUS` | 空 | 可选会话 cookie 种子；ExHentai 可在建立會話時取得 session cookie。 |
 | `NW`, `DATATAGS` | `1`, `1` | 上游 cookie 偏好：安全警告绕过与新版标签缩略图结构。 |
 | `PUBLIC_BASE_URL` | 空 | feed 中使用的外部基址；反代部署时设为外部 HTTPS URL。 |
-| `AUTH_USERNAME`, `AUTH_PASSWORD` | 空 | 两者均非空时启用 HTTP Basic Auth。 |
+| `AUTH_USERNAME`, `AUTH_PASSWORD` | 空 | 两者均非空时启用 HTTP Basic Auth；网页登录会额外建立 180 天滑动续期的会话 Cookie。 |
 | `AUTH_EXEMPT_PATHS`, `AUTH_EXEMPT_PREFIXES` | 空 | 认证豁免的精确路径列表与路径前缀列表；`/health` 恒豁免。 |
 | `TIMEOUT_SECONDS`, `RETRIES` | `6`, `3` | 上游请求超时与重试次数。 |
 | `HTML_INTERVAL_SECONDS` | `0.3` | HTML 请求最小间隔秒数。 |
@@ -83,7 +83,7 @@ Compose 用命名卷保存图片缓存和归档，并将宿主机的 `./config` 
 
 反代须转发原始请求路径和 `Host`/转发协议头，并将 `PUBLIC_BASE_URL` 配成用户访问的外部基址，确保 feed 中的链接指向外部地址。参考配置：[`nginx.conf.example`](../deploy/nginx.conf.example) 与 [`Caddyfile.example`](../deploy/Caddyfile.example)。
 
-启用 Basic Auth 时必须经 HTTPS 提供服务。浏览器原生图片加载不能附带认证头；只有在了解访问影响后，才将 `/image/fetch` 加入 `AUTH_EXEMPT_PATHS`。管理页与 OpenAPI UI 遵循服务认证配置。
+启用 Basic Auth 时必须经 HTTPS 提供服务。页面内登录成功后，服务端除逐请求校验 `Authorization` 外，还会为浏览器请求下发 `pandaopds_session` 会话 Cookie（`HttpOnly; SameSite=Lax; Path=/`，反向代理转发 `X-Forwarded-Proto: https` 时带 `Secure`）。该 Cookie 与 Basic 凭据等价，因此封面、直接打开的图片/下载链接、`/docs` 等浏览器原生请求在登录后同样通过认证，不会再弹出原生凭据对话框；30 天内使用过一次即自动续期，最长 180 天。Cookie 为无状态签名值：退出登录（`POST /api/logout`）只让浏览器丢弃它，需要全局吊销时修改 `AUTH_USERNAME`/`AUTH_PASSWORD`（签名密钥随凭据变化）。浏览器发起的请求不会收到 `WWW-Authenticate`，Basic 协商只留给 OPDS/OPDS-PSE 客户端，因此 `/image/fetch` 是否加入 `AUTH_EXEMPT_PATHS` 只影响这些客户端，与网页无关。Cookie 认证的非 GET 请求还会校验 `Origin` 与请求 host 一致，跨站写入被拒绝。
 
 ## 管理与契约
 

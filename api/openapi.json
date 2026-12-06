@@ -4497,6 +4497,22 @@
         }
       }
     },
+    "/api/logout": {
+      "post": {
+        "tags": [
+          "webui"
+        ],
+        "summary": "Logout WebUI Session",
+        "description": "Clears the `pandaopds_session` cookie the Web UI uses to authenticate\nbrowser-native requests (images, downloads, new tabs). Idempotent and requires\nno credentials; the OPDS/API Basic Auth contract is unaffected.",
+        "operationId": "logout_webui_session_api_logout_post",
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Session cookie cleared"
+          }
+        }
+      }
+    },
     "/api/circuit/reset": {
       "post": {
         "tags": [
@@ -9327,7 +9343,8 @@
     "securitySchemes": {
       "basicAuth": {
         "type": "http",
-        "scheme": "basic"
+        "scheme": "basic",
+        "description": "HTTP Basic credentials validated per request. Browsers that sign in\nthrough the Web UI additionally receive an HttpOnly `pandaopds_session` cookie\n(180 day sliding expiry) so native subresource requests are authenticated; the\ncookie is equivalent to Basic Auth for every route."
       }
     }
   },

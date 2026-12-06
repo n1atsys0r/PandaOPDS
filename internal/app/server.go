@@ -340,10 +340,17 @@ func (s *Server) register() {
 	m.HandleFunc("GET /api/home/file", s.homeFile)
 	m.HandleFunc("PUT /api/home/file", s.homeFile)
 	m.HandleFunc("POST /api/cache/clear", s.cacheClear)
+	m.HandleFunc("POST /api/logout", s.logout)
 	m.HandleFunc("GET /api/incidents", s.apiIncidents)
 	m.HandleFunc("GET /api/incidents/{id}", s.apiIncidentDetail)
 	m.HandleFunc("POST /api/circuit/reset", s.apiCircuitReset)
 	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	m.HandleFunc("GET /apple-touch-icon.png", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	m.HandleFunc("GET /apple-touch-icon-precomposed.png", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	m.Handle("GET /webui-assets/assets/{name}", http.StripPrefix("/webui-assets/", http.FileServerFS(webui.Assets)))
@@ -353,20 +360,45 @@ func (s *Server) basicAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cfg := s.Settings
 		editRoute := r.URL.Path == "/api/config/edit" || r.URL.Path == "/api/home/edit" || r.URL.Path == "/api/home/file" || r.URL.Path == "/api/circuit/reset"
-		isWebUI := r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/webui-assets/") || r.URL.Path == "/favicon.ico"
-		if !cfg.AuthEnabled() || (!editRoute && (r.URL.Path == "/health" || r.URL.Path == "/opds/authentication.json" || isWebUI || contains(cfg.AuthExemptPaths, r.URL.Path) || prefixMatch(cfg.AuthExemptPrefixes, r.URL.Path))) {
+		isWebUI := r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/webui-assets/") || r.URL.Path == "/favicon.ico" || r.URL.Path == "/apple-touch-icon.png" || r.URL.Path == "/apple-touch-icon-precomposed.png"
+		if !cfg.AuthEnabled() || (!editRoute && (r.URL.Path == "/health" || r.URL.Path == "/opds/authentication.json" || r.URL.Path == "/api/logout" || isWebUI || contains(cfg.AuthExemptPaths, r.URL.Path) || prefixMatch(cfg.AuthExemptPrefixes, r.URL.Path))) {
 			next.ServeHTTP(w, r)
 			return
 		}
+		now := time.Now()
+		age, hasSession := s.sessionFromRequest(r, now)
 		u, p, ok := parseBasic(r.Header.Get("Authorization"))
 		if ok && constantEqual(u, cfg.AuthUsername) && constantEqual(p, cfg.AuthPassword) {
+			// Browsers get a long-lived session cookie so native subresource loads
+			// (images, downloads, new tabs) are authenticated too.
+			if browserRequest(r) && (!hasSession || age > sessionRenewAfter) {
+				s.setSessionCookie(w, r, now)
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		if hasSession {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				if origin := r.Header.Get("Origin"); origin != "" && !sameOriginHost(r, origin) {
+					if s.Logger != nil {
+						s.Logger.Printf("cookie session rejected: cross-origin %s %s from %s", r.Method, r.URL.Path, clientIP(r))
+					}
+					writeJSON(w, http.StatusForbidden, map[string]any{"error": "forbidden", "detail": "cross-origin request rejected for cookie session"})
+					return
+				}
+			}
+			if age > sessionRenewAfter {
+				s.setSessionCookie(w, r, now)
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
 		if s.Logger != nil {
 			s.Logger.Printf("basic auth rejected: %s %s from %s", r.Method, r.URL.Path, clientIP(r))
 		}
-		if strings.HasPrefix(r.URL.Path, "/opds/progression/") || (r.Header.Get("X-Requested-With") != "XMLHttpRequest" && !strings.HasPrefix(r.URL.Path, "/api/")) {
+		// Browsers must never see a Basic challenge: they have no way to answer it
+		// for native requests and would pop a native credential dialog.
+		if !browserRequest(r) && (strings.HasPrefix(r.URL.Path, "/opds/progression/") || !strings.HasPrefix(r.URL.Path, "/api/")) {
 			w.Header().Set("WWW-Authenticate", `Basic realm="PandaOPDS"`)
 		}
 		if strings.HasPrefix(r.URL.Path, "/opds/progression/") {
