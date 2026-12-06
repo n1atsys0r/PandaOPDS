@@ -7,6 +7,8 @@ import {
   mergeGalleryMetadata,
   restoreGalleryMetadata,
   formatLanguage,
+  subjectCategory,
+  subjectUploader,
 } from "./gallery-metadata.js";
 
 function metadata(title, pageCount = 99) {
@@ -14,9 +16,32 @@ function metadata(title, pageCount = 99) {
     metadata: {
       title,
       numberOfPages: pageCount,
-      "x:category": "Manga",
+      "x:rating": 4.5,
       "x:sizeBytes": 2048,
-      subject: [{ name: "artist:demo", "x:style": "artist" }],
+      "x:reviews": [],
+      subject: [
+        {
+          name: "分类:同人志",
+          links: [
+            {
+              rel: "search",
+              href: "/opds/v2.0/gallery?category=Doujinshi",
+              type: "application/opds+json;profile=acquisition",
+            },
+          ],
+        },
+        { name: "artist:demo", "x:style": "artist" },
+        {
+          name: "上传者:demo",
+          links: [
+            {
+              rel: "search",
+              href: "/opds/v2.0/gallery?query=uploader%3Ademo",
+              type: "application/opds+json;profile=acquisition",
+            },
+          ],
+        },
+      ],
     },
     links: [{ rel: "alternate", type: "text/html", href: "https://e-hentai.org/g/42/token/" }],
   };
@@ -44,7 +69,7 @@ test("supplemental metadata preserves local reader identity and page data", asyn
   };
   await ensureGalleryMetadata(api, pub);
   assert.equal(pub.title, "EH title");
-  assert.equal(pub.category, "Manga");
+  assert.equal(pub.category, "Doujinshi");
   assert.equal(pub.pageCount, 2);
   assert.deepEqual(pub.readingOrder, [{ href: "/local/page/1" }, { href: "/local/page/2" }]);
   assert.equal(pub.coverUrl, "/local/cover");
@@ -52,9 +77,42 @@ test("supplemental metadata preserves local reader identity and page data", asyn
   assert.equal(pub.progressionUrl, "/opds/v2.0/progression/42/tok%2Fen");
   assert.equal(pub.raw.metadata.numberOfPages, 2);
   assert.equal(pub.raw.metadata.identifier, "urn:eh:42");
-  assert.equal(pub.sizeBytes, 2048);
   assert.equal(pub.fileSize, "");
+  assert.equal(pub.sizeBytes, 2048);
+  assert.equal(pub.rating, 4.5);
+  assert.equal(pub.uploader, "demo");
   assert.equal(pub.galleryDetailsLoaded, true);
+});
+
+test("subjectCategory prefers the native category from the subject search link", () => {
+  assert.equal(
+    subjectCategory([
+      {
+        name: "分类:同人志",
+        links: [{ href: "/opds/v2.0/gallery?category=Doujinshi" }],
+      },
+    ]),
+    "Doujinshi",
+  );
+  assert.equal(
+    subjectCategory([
+      {
+        name: "category:Artist CG",
+        links: [{ href: "https://reader.example/opds/v2.0/gallery?category=Artist+CG" }],
+      },
+    ]),
+    "Artist CG",
+  );
+  assert.equal(subjectCategory([{ name: "category:Manga" }]), "Manga");
+  assert.equal(subjectCategory([{ name: "female:netorare" }]), "");
+  assert.equal(subjectCategory(undefined), "");
+});
+
+test("subjectUploader reads the uploader subject name prefix", () => {
+  assert.equal(subjectUploader([{ name: "uploader:someone" }]), "someone");
+  assert.equal(subjectUploader([{ name: "上传者:someone" }]), "someone");
+  assert.equal(subjectUploader([{ name: "female:netorare" }]), "");
+  assert.equal(subjectUploader(undefined), "");
 });
 
 test("metadata-before-manifest race restores metadata but local pages/count win", () => {

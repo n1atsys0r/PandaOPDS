@@ -1,13 +1,15 @@
 package feed
 
 import (
+	"encoding/json"
+	"regexp"
 	"testing"
 
 	"pandaopds/internal/config"
 	"pandaopds/internal/eh"
 )
 
-func TestPublicationIncludesExtraMetadata(t *testing.T) {
+func TestPublicationKeepsOnlyRemovedRedundancyOut(t *testing.T) {
 	count := 42
 	item := eh.GalleryListItem{
 		GID:       123456,
@@ -25,20 +27,66 @@ func TestPublicationIncludesExtraMetadata(t *testing.T) {
 		t.Fatalf("expected metadata in publication")
 	}
 
-	if md["x:gid"] != 123456 {
-		t.Fatalf("expected x:gid 123456, got %v", md["x:gid"])
-	}
-	if md["x:token"] != "abcdef" {
-		t.Fatalf("expected x:token abcdef, got %v", md["x:token"])
-	}
-	if md["x:category"] != "Doujinshi" {
-		t.Fatalf("expected x:category Doujinshi, got %v", md["x:category"])
+	if md["identifier"] != "urn:ehentai:gallery:123456:abcdef" {
+		t.Fatalf("expected identity in identifier, got %v", md["identifier"])
 	}
 	if md["x:rating"] != 4.5 {
-		t.Fatalf("expected x:rating 4.5, got %v", md["x:rating"])
+		t.Fatalf("x:rating=%v, want 4.5", md["x:rating"])
 	}
-	if md["x:uploader"] != "testuser" {
-		t.Fatalf("expected x:uploader testuser, got %v", md["x:uploader"])
+	for _, key := range []string{"x:gid", "x:token", "x:category", "x:uploader", "publisher"} {
+		if _, ok := md[key]; ok {
+			t.Fatalf("publication still emits %q: %v", key, md)
+		}
+	}
+
+	subjects, _ := md["subject"].([]map[string]any)
+	category := subjectByName(t, subjects, "category:Doujinshi")
+	if _, ok := category["scheme"]; ok {
+		t.Fatalf("category subject must stay an ordinary tag: %#v", category)
+	}
+	if href := subjectLink(t, category)["href"]; href != "/opds/v2.0/gallery?category=Doujinshi" {
+		t.Fatalf("category link href=%v", href)
+	}
+	uploader := subjectByName(t, subjects, "uploader:testuser")
+	if href := subjectLink(t, uploader)["href"]; href != "/opds/v2.0/gallery?query=uploader%3Atestuser" {
+		t.Fatalf("uploader link href=%v", href)
+	}
+	assertOnlyKnownCustomFields(t, pub)
+}
+
+// The uploader subject follows the category entry: an ordinary tag with name and
+// search link, translated as 上传者:<name> only when tag translation is enabled.
+func TestUploaderSubjectFollowsTranslationSwitch(t *testing.T) {
+	plain := Builder{}.UploaderSubject("testuser")
+	if plain["name"] != "uploader:testuser" {
+		t.Fatalf("uploader subject name=%v", plain["name"])
+	}
+	translated := Builder{Settings: config.Settings{TagTranslationEnabled: true}, Translator: stubSubjectTranslator{}}.UploaderSubject("testuser")
+	if translated["name"] != "上传者:testuser" {
+		t.Fatalf("translated uploader subject name=%v", translated["name"])
+	}
+	if (Builder{}).UploaderSubject("  ") != nil {
+		t.Fatal("empty uploader must not produce a subject")
+	}
+}
+
+// Custom `x:*` members are the exception, not the rule: EH-only scalars, subject
+// styling and the per-page thumbnail are allowed, everything else is standard.
+func assertOnlyKnownCustomFields(t *testing.T, value any) {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("marshal publication: %v", err)
+	}
+	allowed := map[string]bool{
+		"x:rating": true, "x:titleJpn": true, "x:sizeBytes": true, "x:note": true,
+		"x:reviews": true, "x:style": true, "x:thumbnail": true,
+	}
+	for _, match := range regexp.MustCompile(`"x:[A-Za-z]+"`).FindAllString(string(raw), -1) {
+		key := match[1 : len(match)-1]
+		if !allowed[key] {
+			t.Fatalf("unexpected custom field %q in %s", key, raw)
+		}
 	}
 }
 

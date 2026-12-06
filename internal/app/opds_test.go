@@ -126,6 +126,9 @@ func TestDetailPublicationEmitsLocalNewerVersionNote(t *testing.T) {
 	if got := metadata["x:note"]; got != want {
 		t.Fatalf("publication x:note=%q, want %q", got, want)
 	}
+	if _, ok := metadata["x:expunged"]; ok {
+		t.Fatalf("publication still emits x:expunged: %v", metadata)
+	}
 	assertNoFavoriteCollection(t, metadata)
 	if detail.Favcat == nil || *detail.Favcat != 3 || detail.FavcatName != "CurrentFolder" {
 		t.Fatalf("detail favorite category=%v/%q, want 3/CurrentFolder", detail.Favcat, detail.FavcatName)

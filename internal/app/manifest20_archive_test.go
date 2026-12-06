@@ -121,6 +121,36 @@ func TestArchiveManifestKeepsUpstreamMetadataAndLocalPages(t *testing.T) {
 	if !ok || len(reviews) == 0 {
 		t.Fatalf("archived manifest dropped upstream reviews: %v", metadata)
 	}
+	firstReview := reviews[0].(map[string]any)
+	if firstReview["username"] != "gvc051126" || firstReview["userId"] != float64(685825) {
+		t.Fatalf("review author=%v, want raw username/userId", firstReview)
+	}
+	if got := firstReview["time"]; got != "2026-08-12 13:11" {
+		t.Fatalf("review time=%v, want the upstream display text", got)
+	}
+	if body, _ := firstReview["content"].(string); !strings.Contains(body, "BallonsTranslator") {
+		t.Fatalf("review content lost the comment HTML: %v", firstReview["content"])
+	}
+	allowedCustom := map[string]bool{
+		"x:rating": true, "x:titleJpn": true, "x:sizeBytes": true,
+		"x:note": true, "x:reviews": true,
+	}
+	for key := range metadata {
+		if strings.HasPrefix(key, "x:") && !allowedCustom[key] {
+			t.Fatalf("archived manifest metadata carries unexpected custom field %q", key)
+		}
+	}
+	subjects, _ := metadata["subject"].([]any)
+	foundUploader := false
+	for _, raw := range subjects {
+		subject, _ := raw.(map[string]any)
+		if subject["name"] == "uploader:gvc051126" {
+			foundUploader = true
+		}
+	}
+	if !foundUploader {
+		t.Fatalf("archived manifest lost the uploader subject: %v", subjects)
+	}
 	if _, ok := metadata["subject"]; !ok {
 		t.Fatalf("archived manifest dropped upstream subjects: %v", metadata)
 	}

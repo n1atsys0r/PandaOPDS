@@ -43,6 +43,45 @@ export function loadGalleryMetadata(api, gid, token, now = Date.now) {
   return task;
 }
 
+const CATEGORY_NAME_RE = /^(?:category|分类)\s*[:：]\s*(.+)$/i;
+const UPLOADER_NAME_RE = /^(?:uploader|上传者)\s*[:：]\s*(.+)$/i;
+
+// Native gallery category. Categories are ordinary subjects: the name carries the
+// display form (translated when enabled), while the subject's search link always
+// keeps the native `category=<name>` term, which is what we read here first.
+export function subjectCategory(subjects) {
+  const list = Array.isArray(subjects) ? subjects : [];
+  for (const subject of list) {
+    const match = String(subject?.name || "").match(CATEGORY_NAME_RE);
+    if (!match) continue;
+    const href = subject?.links?.[0]?.href;
+    if (typeof href === "string") {
+      const param = href.match(/[?&]category=([^&]+)/);
+      if (param) return safeDecode(param[1]);
+    }
+    return match[1].trim();
+  }
+  return "";
+}
+
+// Uploader name from the `uploader:<name>`/`上传者:<name>` subject added by the
+// server; it is a plain subject, so only the name prefix carries the identity.
+export function subjectUploader(subjects) {
+  for (const subject of Array.isArray(subjects) ? subjects : []) {
+    const match = String(subject?.name || "").match(UPLOADER_NAME_RE);
+    if (match) return match[1].trim();
+  }
+  return "";
+}
+
+function safeDecode(value) {
+  try {
+    return decodeURIComponent(value.replace(/\+/g, " "));
+  } catch {
+    return value;
+  }
+}
+
 function mergeSubjects(existing, incoming) {
   const subjects = [...(Array.isArray(existing) ? existing : [])];
   for (const subject of Array.isArray(incoming) ? incoming : []) {
@@ -253,9 +292,10 @@ export function mergeGalleryMetadata(pub, data) {
       : typeof metadata.author === "string"
         ? metadata.author
         : pub.authors;
-  const ratingValue = typeof metadata.rating === "object"
-    ? metadata.rating?.value
-    : metadata["x:rating"] ?? metadata.rating;
+  const ratingValue =
+    typeof metadata.rating === "object"
+      ? metadata.rating?.value
+      : (metadata["x:rating"] ?? metadata.rating);
   const sizeBytes = Number(metadata["x:sizeBytes"] || pub.sizeBytes || 0);
   const upstream = (data.links || []).find(
     (link) => link.rel === "alternate" && link.type === "text/html",
@@ -269,15 +309,15 @@ export function mergeGalleryMetadata(pub, data) {
     title: metadata.title || pub.title,
     titleJpn: metadata["x:titleJpn"] || pub.titleJpn || "",
     authors: authors || pub.authors || "",
-    category: metadata["x:category"] || pub.category || "",
+    category: subjectCategory(subjects) || pub.category || "",
     subjects,
     language: languageValue(metadata.language, pub.language || ""),
     rating: Number(ratingValue || pub.rating || 0),
-    uploader: metadata["x:uploader"] || pub.uploader || "",
+    uploader: subjectUploader(subjects) || pub.uploader || "",
     publishTime: metadata.published || pub.publishTime || "",
     sizeBytes,
-    fileSize: metadata["x:fileSize"] || pub.fileSize || "",
-    reviews: Array.isArray(metadata["x:reviews"])
+    fileSize: pub.fileSize || "",
+    reviews: Array.isArray(metadata["x:reviews"]) && metadata["x:reviews"].length > 0
       ? metadata["x:reviews"]
       : pub.reviews || [],
     upstreamUrl: upstream || pub.upstreamUrl || "",

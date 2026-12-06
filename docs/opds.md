@@ -27,7 +27,7 @@ Favorites 列表在 OPDS 1.2 与 2.0 中提供 Favorite category facets：All �
 
 v2.0 自定义搜索 facets 的每个链接代表一个完整筛选状态；切换选项会替换上一个 facet 条件并保留其余搜索词。当前选项使用 `rel="self"` 标记，WebUI 再次点击该选项会清除 facet 条件。
 
-启用 `TAG_TRANSLATION_ENABLED` 后，v2.0 subject 可输出中文标签，搜索可将词典命中的中文标签还原为 EH 标签语法；关闭时保留原始行为。该开关对全部 subject 出口一致生效，包括归档书架、归档画廊 manifest 及其本地快照回退、本地文档 manifest；本地归档不会退化为原始 `ns:key`。`reclass:` 不作为分类别名。每个 subject 条目还带一个 `rel="search"` 链接，指向该主题的图库搜索：标签为 `/opds/v2.0/gallery?query=<原生 EH 语法>`（含空格的值加引号），分类为 `/opds/v2.0/gallery?category=<分类名>`；查询词与翻译开关解耦。精确字段、链接结构、评论扩展和 Atom/JSON 示例见[客户端元数据格式](client-metadata.md)。
+启用 `TAG_TRANSLATION_ENABLED` 后，v2.0 subject 可输出中文标签，搜索可将词典命中的中文标签还原为 EH 标签语法；关闭时保留原始行为。该开关对全部 subject 出口一致生效，包括归档书架、归档画廊 manifest 及其本地快照回退、本地文档 manifest；本地归档不会退化为原始 `ns:key`。`reclass:` 不作为分类别名。每个 subject 条目还带一个 `rel="search"` 链接，指向该主题的图库搜索：标签为 `/opds/v2.0/gallery?query=<原生 EH 语法>`（含空格的值加引号），分类为 `/opds/v2.0/gallery?category=<分类名>`，上传者为 `/opds/v2.0/gallery?query=uploader%3A<名字>`；查询词与翻译开关解耦，`上传者:` 前缀会被服务端归一化回 EH 原生的 `uploader:`。精确字段、链接结构、评论（`x:reviews`）和 Atom/JSON 示例见[客户端元数据格式](client-metadata.md)。
 
 ## 逆向兼容与实现依据
 

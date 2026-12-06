@@ -46,6 +46,8 @@ import {
   ensureGalleryMetadata,
   restoreGalleryMetadata,
   formatLanguage,
+  subjectCategory,
+  subjectUploader,
 } from "@/gallery-metadata.js";
 import {
   FAVCAT_SOLID_COLORS,
@@ -412,11 +414,7 @@ const currentArchiveBadge = computed(() => {
   const override = s.favoriteOverrides?.value?.[key];
   const item = currentArchiveItem.value;
   const rawMeta = pub.raw?.metadata || {};
-  let isFavoritedFromMeta = Boolean(
-    rawMeta.belongsTo?.collection ||
-    rawMeta["x:favorite"] ||
-    rawMeta["x:is_favorited"],
-  );
+  let isFavoritedFromMeta = Boolean(rawMeta.belongsTo?.collection);
   if (override != null) {
     isFavoritedFromMeta = override.isFavorited;
   }
@@ -501,12 +499,12 @@ function formatDisplayDate(dateStr) {
 }
 
 const currentFileSize = computed(() => {
-  const meta = selectedPub.value?.raw?.metadata || {};
+  const pub = selectedPub.value;
+  const meta = pub?.raw?.metadata || {};
   const item = currentArchiveItem.value;
   const bytes =
-    selectedPub.value?.sizeBytes ||
+    pub?.sizeBytes ||
     meta["x:sizeBytes"] ||
-    meta.filesize ||
     item?.archive_size ||
     item?.metadata?.filesize ||
     item?.filesize ||
@@ -591,10 +589,6 @@ const currentFavcatInfo = computed(() => {
     }
   } else if (typeof coll === "string" && coll.trim()) {
     name = coll.trim();
-  }
-
-  if (favcatId == null && meta["x:favcat"] != null) {
-    favcatId = Number(meta["x:favcat"]);
   }
 
   // Fallback to local archive item's favorite category
@@ -697,17 +691,14 @@ function extractLanguage(meta) {
 function normalizePublication(pub, feedHref = window.location.href) {
   if (!pub) return null;
   const meta = pub.metadata || {};
-  let gid = meta["x:gid"] || 0;
-  let token = meta["x:token"] || "";
-
-  if (!gid || !token) {
-    const match = (meta.identifier || "").match(
-      /urn:ehentai:gallery:(\d+):([a-f0-9]+)/i,
-    );
-    if (match) {
-      gid = parseInt(match[1], 10);
-      token = match[2];
-    }
+  let gid = 0;
+  let token = "";
+  const identity = String(meta.identifier || "").match(
+    /urn:ehentai:gallery:(\d+):([a-f0-9]+)/i,
+  );
+  if (identity) {
+    gid = parseInt(identity[1], 10);
+    token = identity[2];
   }
 
   // Cover image
@@ -739,9 +730,7 @@ function normalizePublication(pub, feedHref = window.location.href) {
   // Check archive & favorite status
   const key = `${gid}:${token}`;
   const archiveItem = archivesMap.value.get(key);
-  const isFavoritedFromMeta = Boolean(
-    meta.belongsTo?.collection || meta["x:favorite"] || meta["x:is_favorited"],
-  );
+  const isFavoritedFromMeta = Boolean(meta.belongsTo?.collection);
 
   let archiveBadge = null;
   const isFavorited = Boolean(
@@ -805,10 +794,7 @@ function normalizePublication(pub, feedHref = window.location.href) {
     };
   }
 
-  const category =
-    meta["x:category"] ||
-    (Array.isArray(meta.subject) && meta.subject[0]?.name) ||
-    "";
+  const category = subjectCategory(meta.subject);
 
   const authors = Array.isArray(meta.authors)
     ? meta.authors.map((a) => a.name).join(", ")
@@ -820,7 +806,6 @@ function normalizePublication(pub, feedHref = window.location.href) {
 
   const sizeBytes = Number(
     meta["x:sizeBytes"] ||
-      meta.filesize ||
       archiveItem?.archive_size ||
       archiveItem?.metadata?.filesize ||
       archiveItem?.filesize ||
@@ -834,9 +819,9 @@ function normalizePublication(pub, feedHref = window.location.href) {
     authors,
     category,
     rating: Number(meta["x:rating"] || 0),
-    pageCount: Number(meta.numberOfPages || meta["x:page_count"] || 0),
+    pageCount: Number(meta.numberOfPages || 0),
     sizeBytes,
-    uploader: meta["x:uploader"] || "",
+    uploader: subjectUploader(meta.subject) || "",
     publishTime: meta.published || "",
     language,
     coverUrl,
@@ -860,11 +845,7 @@ function getPubBadge(pub) {
   const override = s.favoriteOverrides?.value?.[key];
   const archiveItem = archivesMap.value.get(key) || pub.archiveItem;
   const rawMeta = pub.raw?.metadata || {};
-  let isFavoritedFromMeta = Boolean(
-    rawMeta.belongsTo?.collection ||
-    rawMeta["x:favorite"] ||
-    rawMeta["x:is_favorited"],
-  );
+  let isFavoritedFromMeta = Boolean(rawMeta.belongsTo?.collection);
   if (override != null) {
     isFavoritedFromMeta = override.isFavorited;
   }
@@ -1012,9 +993,10 @@ function ensurePublicationDetails(pub) {
         ),
       }));
       const validPages = pages.length > 0 && pages.every((page) => page.href);
-      const reviews = Array.isArray(metadata["x:reviews"])
-        ? metadata["x:reviews"]
-        : normalized.reviews || pub.reviews || [];
+      const reviews =
+        Array.isArray(metadata["x:reviews"]) && metadata["x:reviews"].length > 0
+          ? metadata["x:reviews"]
+          : normalized.reviews || pub.reviews || [];
       const supplemental = captureGalleryMetadata(pub);
       Object.assign(pub, normalized, {
         subjects,
@@ -1717,19 +1699,10 @@ function onFacetClick(facetLink) {
 function getPubId(pub) {
   if (!pub) return "";
   const meta = pub.metadata || {};
-  let gid = meta["x:gid"] || 0;
-  let token = meta["x:token"] || "";
-
-  if (!gid || !token) {
-    const match = (meta.identifier || "").match(
-      /urn:ehentai:gallery:(\d+):([a-f0-9]+)/i,
-    );
-    if (match) {
-      gid = match[1];
-      token = match[2];
-    }
-  }
-  return gid && token ? `${gid}:${token}` : meta.identifier || "";
+  const identity = String(meta.identifier || "").match(
+    /urn:ehentai:gallery:(\d+):([a-f0-9]+)/i,
+  );
+  return identity ? `${identity[1]}:${identity[2]}` : meta.identifier || "";
 }
 
 async function loadRouteFeed(url) {

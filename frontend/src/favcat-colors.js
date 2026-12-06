@@ -99,10 +99,6 @@ export function resolveFavcatId(pub, override = null) {
     if (Number.isInteger(cat) && cat >= 0 && cat <= 9) return cat;
   }
   const meta = pub.metadata || pub.raw?.metadata || {};
-  if (meta["x:favcat"] != null && !Number.isNaN(Number(meta["x:favcat"]))) {
-    const cat = Number(meta["x:favcat"]);
-    if (Number.isInteger(cat) && cat >= 0 && cat <= 9) return cat;
-  }
   const coll = pub.belongsTo?.collection || meta.belongsTo?.collection;
   const rawHref = Array.isArray(coll)
     ? coll[0]?.links?.[0]?.href || coll[0]?.href || ""

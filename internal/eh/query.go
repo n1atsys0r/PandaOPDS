@@ -50,6 +50,29 @@ func ExtractAdvancedQuery(query string) (string, url.Values) {
 	}
 	return strings.Join(out, " "), values
 }
+
+// NormalizeUploaderQuery rewrites the uploader subject prefix into E-Hentai's
+// native uploader:<name> search term. "uploader" is not an EH tag namespace: it
+// is a PandaOPDS subject convention, displayed as 上传者:<name> when translation is
+// enabled, so the Chinese form must map back before the query reaches upstream.
+func NormalizeUploaderQuery(query string) string {
+	for _, token := range strings.Fields(query) {
+		prefix, value, ok := strings.Cut(token, ":")
+		if !ok {
+			prefix, value, ok = strings.Cut(token, "：")
+		}
+		if !ok || (prefix != "uploader" && prefix != "上传者") {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		query = strings.Replace(query, token, "uploader:"+value, 1)
+	}
+	return query
+}
+
 func ExtractCategoryQuery(query string, cfg config.Settings, translate bool) (string, []string) {
 	var selected []string
 	var remaining []string

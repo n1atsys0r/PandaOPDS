@@ -230,21 +230,12 @@ func (b Builder) AtomChapterVersion(gid int, token string, item eh.GalleryListIt
 func (b Builder) Publication(item eh.GalleryListItem, detail bool) map[string]any {
 	title, authors := parseTitle(item.Title)
 	subjects := b.Subjects(item.Tags, item.Category, false)
+	if uploader := b.UploaderSubject(item.Uploader); uploader != nil {
+		subjects = append(subjects, uploader)
+	}
 	extra := map[string]any{}
 	if item.Rating > 0 {
 		extra["x:rating"] = item.Rating
-	}
-	if item.Uploader != "" {
-		extra["x:uploader"] = item.Uploader
-	}
-	if item.GID > 0 {
-		extra["x:gid"] = item.GID
-	}
-	if item.Token != "" {
-		extra["x:token"] = item.Token
-	}
-	if item.Category != "" {
-		extra["x:category"] = item.Category
 	}
 	if HasWebtoonTag(item.Tags) {
 		extra["readingProgression"] = "ttb"
@@ -291,11 +282,7 @@ func (b Builder) publicationVersion(gid int, token string, activeGID int, active
 	links := b.PublicationLinksVersion(gid, token, activeGID, activeToken, title)
 	pub := map[string]any{"metadata": md, "links": links, "images": []map[string]string{{"href": b.Href(fmt.Sprintf("/image/%d/%s/thumb", activeGID, activeToken)), "type": "image/jpeg"}}}
 	if detail && count > 0 {
-		reading := []map[string]any{}
-		for p := b.Settings.PSEPageBase; p < b.Settings.PSEPageBase+count; p++ {
-			reading = append(reading, map[string]any{"href": b.Href(fmt.Sprintf("/stream/%d/%s/page/%d", activeGID, activeToken, p)), "type": MIMEImage, "properties": map[string]any{"x:thumbnail": map[string]string{"href": b.Href(fmt.Sprintf("/image/%d/%s/page/%d/thumb", activeGID, activeToken, p)), "type": "image/jpeg"}}})
-		}
-		pub["readingOrder"] = reading
+		pub["readingOrder"] = b.ReadingOrderVersion(gid, token, activeGID, activeToken, count)
 	}
 	return pub
 }
@@ -521,6 +508,22 @@ func (b Builder) DisplayCategory(category string) string {
 	return category
 }
 func FormatDate(raw string) string { return iso(raw) }
+
+// UploaderSubject renders the gallery uploader as an ordinary subject entry with a
+// search link. "uploader" is not an E-Hentai tag namespace: EH only understands the
+// uploader:<name> search term, which the server normalizes back from the translated
+// display prefix (see eh.NormalizeUploaderQuery).
+func (b Builder) UploaderSubject(uploader string) map[string]any {
+	uploader = strings.TrimSpace(uploader)
+	if uploader == "" {
+		return nil
+	}
+	name := "uploader:" + uploader
+	if b.Translator != nil && b.Settings.TagTranslationEnabled {
+		name = "上传者:" + uploader
+	}
+	return b.subject(name, url.Values{"query": {"uploader:" + uploader}})
+}
 
 // HasWebtoonTag reports whether tags contain a webtoon marker
 // (other:webtoon, o:webtoon, or 其他:条漫, case-insensitive).

@@ -52,11 +52,7 @@ test("resolveFavcatId resolves favcat=0 properly across multiple sources", () =>
   // 3. Archive item favcat = 0
   assert.equal(resolveFavcatId({ archiveItem: { favcat: 0 } }), 0);
 
-  // 4. Metadata x:favcat = 0 or "0"
-  assert.equal(resolveFavcatId({ metadata: { "x:favcat": 0 } }), 0);
-  assert.equal(resolveFavcatId({ raw: { metadata: { "x:favcat": "0" } } }), 0);
-
-  // 5. BelongsTo collection link with favcat=0
+  // 4. BelongsTo collection link with favcat=0
   const pubWithBelongs = {
     belongsTo: {
       collection: {
@@ -66,7 +62,7 @@ test("resolveFavcatId resolves favcat=0 properly across multiple sources", () =>
   };
   assert.equal(resolveFavcatId(pubWithBelongs), 0);
 
-  // 6. Favorite override takes precedence
+  // 5. Favorite override takes precedence
   const overrideActive0 = { isFavorited: true, favcat: 0 };
   assert.equal(resolveFavcatId({ favcat: 3 }, overrideActive0), 0);
 
@@ -76,11 +72,11 @@ test("resolveFavcatId resolves favcat=0 properly across multiple sources", () =>
   const overrideRemoved = { isFavorited: false, favcat: null };
   assert.equal(resolveFavcatId({ favcat: 0 }, overrideRemoved), null);
 
-  // 7. Generic favorited flag falls back to folder 0
+  // 6. Generic favorited flag falls back to folder 0
   assert.equal(resolveFavcatId({ favorited: true }), 0);
   assert.equal(resolveFavcatId({ is_favorited: true }), 0);
 
-  // 8. Null / unfavorited
+  // 7. Null / unfavorited
   assert.equal(resolveFavcatId(null), null);
   assert.equal(resolveFavcatId({}), null);
 });

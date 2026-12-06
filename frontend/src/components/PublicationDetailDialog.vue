@@ -59,6 +59,8 @@ import {
   ensureGalleryMetadata,
   restoreGalleryMetadata,
   formatLanguage,
+  subjectCategory,
+  subjectUploader,
 } from "@/gallery-metadata.js";
 import { t } from "@/i18n.js";
 import { subjectSearchHref } from "@/subject-helper.js";
@@ -105,8 +107,11 @@ function onOpenChange(val) {
 function normalizePublicationItem(p) {
   if (!p) return null;
   const meta = p.metadata || {};
-  const gid = Number(p.gid || meta["x:gid"] || 0);
-  const token = String(p.token || meta["x:token"] || "");
+  const identity = String(meta.identifier || "").match(
+    /urn:ehentai:gallery:(\d+):([a-f0-9]+)/i,
+  );
+  const gid = Number(p.gid || (identity ? identity[1] : 0));
+  const token = String(p.token || (identity ? identity[2] : ""));
 
   let coverUrl = p.coverUrl || p.cover_url || "";
   if (!coverUrl) {
@@ -138,17 +143,9 @@ function normalizePublicationItem(p) {
   }
 
   const title = p.title || p.title_jpn || p.titleJpn || meta.title || "";
-  const category =
-    p.category ||
-    meta["x:category"] ||
-    (Array.isArray(meta.subject) && meta.subject[0]?.name) ||
-    "Misc";
+  const category = p.category || subjectCategory(meta.subject) || "Misc";
   const pageCount = Number(
-    p.pageCount ||
-      p.page_count ||
-      meta.numberOfPages ||
-      meta["x:page_count"] ||
-      0,
+    p.pageCount || p.page_count || meta.numberOfPages || 0,
   );
   const rating = Number(
     p.rating ||
@@ -158,8 +155,8 @@ function normalizePublicationItem(p) {
   );
   const publishTime = p.publishTime || p.publish_time || meta.published || "";
   const language = formatLanguage(p.language || meta.language || "", p);
-  const uploader = p.uploader || meta["x:uploader"] || "";
-  const fileSize = p.fileSize || p.file_size || meta["x:fileSize"] || "";
+  const uploader = p.uploader || subjectUploader(meta.subject) || "";
+  const fileSize = p.fileSize || p.file_size || "";
   const readingOrder = Array.isArray(p.readingOrder) ? p.readingOrder : [];
   const reviews = Array.isArray(p.reviews)
     ? p.reviews
@@ -893,9 +890,10 @@ function ensurePublicationDetails(pub) {
           page?.properties?.["x:thumbnail"]?.href || page?.href || "",
       }));
       const validPages = pages.length > 0 && pages.every((page) => page.href);
-      const reviews = Array.isArray(metadata["x:reviews"])
-        ? metadata["x:reviews"]
-        : pub.reviews || [];
+      const reviews =
+        Array.isArray(metadata["x:reviews"]) && metadata["x:reviews"].length > 0
+          ? metadata["x:reviews"]
+          : pub.reviews || [];
       const supplemental = captureGalleryMetadata(pub);
 
       let upstreamUrl = pub.upstreamUrl;
@@ -914,12 +912,7 @@ function ensurePublicationDetails(pub) {
           : Number(metadata["x:rating"] || metadata.rating || pub.rating || 0);
       const pageCountVal = validPages
         ? pages.length
-        : Number(
-            metadata.numberOfPages ||
-              metadata["x:page_count"] ||
-              pub.pageCount ||
-              0,
-          );
+        : Number(metadata.numberOfPages || pub.pageCount || 0);
 
       let favcat = pub.favcat;
       if (metadata.belongsTo?.collection) {
@@ -941,9 +934,8 @@ function ensurePublicationDetails(pub) {
         readingOrder: validPages ? pages : pub.readingOrder || [],
         pageCount: pageCountVal,
         rating: supplemental ? pub.rating : ratingVal > 0 ? ratingVal : pub.rating || 0,
-        uploader: supplemental ? pub.uploader : metadata["x:uploader"] || pub.uploader || "",
+        uploader: supplemental ? pub.uploader : subjectUploader(metadata.subject) || pub.uploader || "",
         publishTime: supplemental ? pub.publishTime : metadata.published || pub.publishTime || pub.publish_time || "",
-        fileSize: supplemental ? pub.fileSize : metadata["x:fileSize"] || pub.fileSize || pub.file_size || "",
         upstreamUrl,
         favcat: favcat != null ? favcat : pub.favcat,
       });

@@ -1554,12 +1554,6 @@
                   ],
                   "publications": [
                     {
-                      "context": [
-                        "https://readium.org/webpub-manifest/context.jsonld",
-                        {
-                          "x": "https://github.com/n1atsys0r/PandaOPDS/vocab#"
-                        }
-                      ],
                       "metadata": {
                         "title": "ローカル",
                         "identifier": "urn:ehentai:gallery:12345:abcdef0123",
@@ -1570,10 +1564,34 @@
                         "published": "2023-11-14T22:13:00Z",
                         "subject": [
                           {
-                            "name": "category:Manga"
+                            "name": "category:Manga",
+                            "links": [
+                              {
+                                "rel": "search",
+                                "href": "https://catalog.example/opds/v2.0/gallery?category=Manga",
+                                "type": "application/opds+json;profile=acquisition"
+                              }
+                            ]
                           },
                           {
-                            "name": "language:japanese"
+                            "name": "language:japanese",
+                            "links": [
+                              {
+                                "rel": "search",
+                                "href": "https://catalog.example/opds/v2.0/gallery?query=language%3Ajapanese",
+                                "type": "application/opds+json;profile=acquisition"
+                              }
+                            ]
+                          },
+                          {
+                            "name": "uploader:fixture",
+                            "links": [
+                              {
+                                "rel": "search",
+                                "href": "https://catalog.example/opds/v2.0/gallery?query=uploader%3Afixture",
+                                "type": "application/opds+json;profile=acquisition"
+                              }
+                            ]
                           }
                         ],
                         "numberOfPages": 2,
@@ -1994,12 +2012,6 @@
                   "$ref": "#/components/schemas/Publication"
                 },
                 "example": {
-                  "context": [
-                    "https://readium.org/webpub-manifest/context.jsonld",
-                    {
-                      "x": "https://github.com/n1atsys0r/PandaOPDS/vocab#"
-                    }
-                  ],
                   "metadata": {
                     "title": "ローカル",
                     "identifier": "urn:ehentai:gallery:12345:abcdef0123",
@@ -2010,16 +2022,39 @@
                     "published": "2023-11-14T22:13:00Z",
                     "subject": [
                       {
-                        "name": "category:Manga"
+                        "name": "category:Manga",
+                        "links": [
+                          {
+                            "rel": "search",
+                            "href": "https://catalog.example/opds/v2.0/gallery?category=Manga",
+                            "type": "application/opds+json;profile=acquisition"
+                          }
+                        ]
                       },
                       {
-                        "name": "language:japanese"
+                        "name": "language:japanese",
+                        "links": [
+                          {
+                            "rel": "search",
+                            "href": "https://catalog.example/opds/v2.0/gallery?query=language%3Ajapanese",
+                            "type": "application/opds+json;profile=acquisition"
+                          }
+                        ]
+                      },
+                      {
+                        "name": "uploader:fixture",
+                        "links": [
+                          {
+                            "rel": "search",
+                            "href": "https://catalog.example/opds/v2.0/gallery?query=uploader%3Afixture",
+                            "type": "application/opds+json;profile=acquisition"
+                          }
+                        ]
                       }
                     ],
                     "numberOfPages": 2,
                     "x:rating": 4.5,
                     "x:titleJpn": "ローカル",
-                    "x:uploader": "fixture",
                     "x:sizeBytes": 1234
                   },
                   "links": [

@@ -139,6 +139,12 @@ func (s *Service) GetList(ctx context.Context, query, next string, extra url.Val
 	for k, v := range extra {
 		params[k] = append([]string(nil), v...)
 	}
+	// The 上传者: subject prefix is ours, not EH syntax: normalize it for every list
+	// path (search, watched, favorites) before the query is cached or proxied.
+	query = NormalizeUploaderQuery(query)
+	if v := params.Get("f_search"); v != "" {
+		params.Set("f_search", NormalizeUploaderQuery(v))
+	}
 	clean, adv := ExtractAdvancedQuery(query)
 	for k, v := range adv {
 		params[k] = append(params[k], v...)

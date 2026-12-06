@@ -1658,18 +1658,12 @@ func (s *Server) detailPublication(r *http.Request, gid int, token string) (map[
 	if d.TitleJPN != "" {
 		extra["x:titleJpn"] = d.TitleJPN
 	}
-	if d.Uploader != "" {
-		extra["x:uploader"] = d.Uploader
-	}
 	if d.FilesizeBytes != nil {
 		extra["x:sizeBytes"] = *d.FilesizeBytes
 	} else if d.FilesizeText != "" {
 		if n := eh.ParseSizeText(d.FilesizeText); n > 0 {
 			extra["x:sizeBytes"] = n
 		}
-	}
-	if d.Expunged {
-		extra["x:expunged"] = true
 	}
 	if note := newerVersionsNote(d.NewerVersions, s.builder().Href); note != "" {
 		extra["x:note"] = note
@@ -1697,7 +1691,11 @@ func (s *Server) detailPublication(r *http.Request, gid int, token string) (map[
 			d.Tags = eh.ApplyTagsWithStyles(d.Tags, s.Service.GetMyTags(r.Context()))
 		}
 	}
-	metadata["subject"] = s.builder().Subjects(d.Tags, d.Category, true)
+	subjects := s.builder().Subjects(d.Tags, d.Category, true)
+	if uploader := s.builder().UploaderSubject(d.Uploader); uploader != nil {
+		subjects = append(subjects, uploader)
+	}
+	metadata["subject"] = subjects
 	if s.Settings.CommentsEnabled && len(d.Comments) > 0 {
 		reviews := make([]map[string]any, 0, len(d.Comments))
 		for _, comment := range d.Comments {

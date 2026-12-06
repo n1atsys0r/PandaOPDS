@@ -33,3 +33,18 @@
 3. 在一个设备写入进度，再用另一设备从同一作品续读，确认进度与页序都正确。
 
 详细响应结构见 [客户端元数据格式](client-metadata.md)和 [OpenAPI](../api/openapi.json)。
+
+## OPDS 2.0 元数据字段收敛
+
+规则：RWPM `metadata` schema 有正式字段就用标准名，schema 里没有的一律用 `x:` 前缀，不借用语义相近的 schema.org 术语。EH 专属的评分、日文标题、字节大小、版本提示和评论都属后者，保持 `x:*`；分类与上传者改作普通 `subject` 条目，不再占用 `metadata` 标量。
+
+| 旧字段 | 新字段 | 说明 |
+| --- | --- | --- |
+| `x:gid`、`x:token` | 无 | 从 `metadata.identifier`（`urn:ehentai:gallery:{gid}:{token}`）解析 |
+| `x:category`（string） | `subject[]` 中 `name` 为 `category:<分类名>` 的条目 | 原生分类名读该条目 `links[].href` 的 `category=` 参数；`name` 随 `TAG_TRANSLATION_ENABLED` 变化（`分类:<译名>`） |
+| `x:uploader`（string） | `subject[]` 中 `name` 为 `uploader:<name>` 的条目 | 开启翻译时为 `上传者:<name>`；链接查询词为 EH 原生 `uploader:<name>`，服务端也接受 `上传者:` 前缀 |
+| `x:expunged` | 无 | 无消费方，直接移除 |
+| `x:rating`、`x:titleJpn`、`x:sizeBytes`、`x:note`、`x:reviews` | 不变 | RWPM schema 无对应槽位，继续用 `x:*` |
+| `x:style` / `x:thumbnail` | 不变 | subject 高亮样式与逐页缩略图 |
+
+WebUI 随服务端同版本发布，已一次性切换到新字段，不保留旧 `x:*` 双读回退。
