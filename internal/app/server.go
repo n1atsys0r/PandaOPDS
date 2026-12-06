@@ -211,6 +211,7 @@ func New(settings config.Settings, logger *log.Logger) (*Server, error) {
 		return nil, fmt.Errorf("migrate legacy favorites subscriptions: %w", err)
 	}
 	s.Subscriptions = subscription.NewWorker(database.DB, service, s.Archives, documents, settings)
+	s.Subscriptions.Logger = logger
 	for _, id := range autoArchiveDisabled {
 		if err := s.Subscriptions.CancelSubscription(context.Background(), id); err != nil {
 			s.Archives.Close()

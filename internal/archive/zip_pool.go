@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"pandaopds/internal/zipio"
 )
 
 const (
@@ -12,9 +14,32 @@ const (
 	defaultZipPoolIdleTTL = 3 * time.Minute
 )
 
+// zipSource is an opened archive whose payload is read through a read-ahead
+// window, so sequential page reads do not issue one request per 4 KiB
+// decompressor buffer on FUSE/cloud mounts.
+type zipSource struct {
+	*zip.Reader
+	close func() error
+}
+
+func (z *zipSource) Close() error {
+	if z.close == nil {
+		return nil
+	}
+	return z.close()
+}
+
+func openZipSource(path string) (*zipSource, error) {
+	reader, closeFile, err := zipio.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	return &zipSource{Reader: reader, close: closeFile}, nil
+}
+
 type zipPoolEntry struct {
 	path     string
-	reader   *zip.ReadCloser
+	reader   *zipSource
 	lastUsed time.Time
 	refs     int
 	retired  bool
@@ -22,7 +47,7 @@ type zipPoolEntry struct {
 
 type zipOpenCall struct {
 	done   chan struct{}
-	reader *zip.ReadCloser
+	reader *zipSource
 	err    error
 }
 
@@ -56,13 +81,13 @@ func newZipPool(maxEntries int, idleTTL time.Duration) *zipPool {
 	}
 }
 
-func (p *zipPool) acquire(path string) (*zip.ReadCloser, func(), bool, error) {
+func (p *zipPool) acquire(path string) (*zipSource, func(), bool, error) {
 	clean := filepath.Clean(path)
 	for {
 		p.mu.Lock()
 		if p.closed {
 			p.mu.Unlock()
-			r, err := zip.OpenReader(clean)
+			r, err := openZipSource(clean)
 			if err != nil {
 				return nil, nil, false, err
 			}
@@ -96,7 +121,7 @@ func (p *zipPool) acquire(path string) (*zip.ReadCloser, func(), bool, error) {
 		p.mu.Unlock()
 		closeReaders(expired)
 
-		r, err := zip.OpenReader(clean)
+		r, err := openZipSource(clean)
 
 		p.mu.Lock()
 		delete(p.opening, clean)
@@ -143,7 +168,7 @@ func (p *zipPool) makeRelease(e *zipPoolEntry) func() {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
-			var toClose *zip.ReadCloser
+			var toClose *zipSource
 			p.mu.Lock()
 			e.refs--
 			e.lastUsed = p.now()
@@ -166,7 +191,7 @@ func (p *zipPool) invalidate(path string) {
 		return
 	}
 	clean := filepath.Clean(path)
-	var toClose *zip.ReadCloser
+	var toClose *zipSource
 	p.mu.Lock()
 	if e, ok := p.entries[clean]; ok {
 		delete(p.entries, clean)
@@ -183,7 +208,7 @@ func (p *zipPool) invalidate(path string) {
 }
 
 func (p *zipPool) close() {
-	var toClose []*zip.ReadCloser
+	var toClose []*zipSource
 	p.mu.Lock()
 	p.closed = true
 	if p.reapTimer != nil {
@@ -205,7 +230,7 @@ func (p *zipPool) close() {
 }
 
 func (p *zipPool) reapIdle() {
-	var toClose []*zip.ReadCloser
+	var toClose []*zipSource
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
@@ -230,8 +255,8 @@ func (p *zipPool) scheduleReapLocked() {
 	p.reapTimer = time.AfterFunc(p.idleTTL, p.reapIdle)
 }
 
-func (p *zipPool) pruneExpiredLocked(now time.Time) []*zip.ReadCloser {
-	var toClose []*zip.ReadCloser
+func (p *zipPool) pruneExpiredLocked(now time.Time) []*zipSource {
+	var toClose []*zipSource
 	for k, e := range p.entries {
 		if e.refs <= 0 && now.Sub(e.lastUsed) >= p.idleTTL {
 			delete(p.entries, k)
@@ -245,7 +270,7 @@ func (p *zipPool) pruneExpiredLocked(now time.Time) []*zip.ReadCloser {
 	return toClose
 }
 
-func (p *zipPool) evictForInsertLocked() *zip.ReadCloser {
+func (p *zipPool) evictForInsertLocked() *zipSource {
 	if len(p.entries) < p.maxEntries {
 		return nil
 	}
@@ -279,7 +304,7 @@ func (p *zipPool) evictForInsertLocked() *zip.ReadCloser {
 	return nil
 }
 
-func closeReaders(readers []*zip.ReadCloser) {
+func closeReaders(readers []*zipSource) {
 	for _, r := range readers {
 		if r != nil {
 			_ = r.Close()

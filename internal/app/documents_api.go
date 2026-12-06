@@ -218,7 +218,7 @@ func BuildDocumentPublication(d document.Document, settings config.Settings) map
 }
 
 func LocalDocumentPublication(ctx context.Context, d document.Document, store *document.Store, builder feed.Builder) map[string]any {
-	mimes, err := store.PageMIMEs(ctx, d.ID)
+	pages, err := store.PageInfos(ctx, d.ID)
 	if latest, e := store.Get(ctx, d.ID); e == nil {
 		d = latest
 	}
@@ -226,8 +226,14 @@ func LocalDocumentPublication(ctx context.Context, d document.Document, store *d
 	addLocalDocumentSubjects(ctx, pub, d, store, builder)
 	reading := pub["readingOrder"].([]map[string]any)
 	for i := range reading {
-		if err == nil && i < len(mimes) {
-			reading[i]["type"] = mimes[i]
+		if err != nil || i >= len(pages) {
+			continue
+		}
+		if pages[i].MIME != "" {
+			reading[i]["type"] = pages[i].MIME
+		}
+		if pages[i].Width > 0 && pages[i].Height > 0 {
+			reading[i]["width"], reading[i]["height"] = pages[i].Width, pages[i].Height
 		}
 	}
 	if mime, e := store.PageMIMEProfile(ctx, d.ID); e == nil {
@@ -437,12 +443,17 @@ func documentPage(w http.ResponseWriter, r *http.Request, store *document.Store,
 		writeJSON(w, 400, map[string]any{"detail": "invalid page number"})
 		return
 	}
-	body, mime, err := store.OpenPage(r.Context(), r.PathValue("id"), page-settings.PSEPageBase)
+	index := page - settings.PSEPageBase
+	body, mime, err := store.OpenPage(r.Context(), r.PathValue("id"), index)
 	if err != nil {
 		writeDocumentError(w, r.PathValue("id"), err)
 		return
 	}
-	writeBytes(w, 200, mime, map[string]string{"Cache-Control": "no-cache"}, body)
+	headers := map[string]string{"Cache-Control": "no-cache"}
+	if info, ok, err := store.PageInfoAt(r.Context(), r.PathValue("id"), index); err == nil && ok && info.Width > 0 && info.Height > 0 {
+		headers["X-Image-Width"], headers["X-Image-Height"] = strconv.Itoa(info.Width), strconv.Itoa(info.Height)
+	}
+	writeBytes(w, 200, mime, headers, body)
 }
 
 func writeDocumentError(w http.ResponseWriter, id string, err error) {

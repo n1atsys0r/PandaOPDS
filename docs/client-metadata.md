@@ -136,7 +136,7 @@ OPDS 2.0 每个作品 publication 恒有且仅有三个链接：
 
 ### 3.5 封面（`images[]`）
 
-publication 保留 `/image/{activeGid}/{activeToken}/thumb` 的 `images[]` 封面。Divina manifest 也包含该封面和按页排列的 `readingOrder`。
+publication 保留 `/image/{activeGid}/{activeToken}/thumb` 的 `images[]` 封面。Divina manifest 也包含该封面和按页排列的 `readingOrder`。`readingOrder` 的页面项在本地页索引已知尺寸时包含 `width` / `height`（原图像素），否则省略。
 
 ### 3.6 列表 publication 示例
 
@@ -180,6 +180,8 @@ publication 保留 `/image/{activeGid}/{activeToken}/thumb` 的 `images[]` 封�
 新目录条目的 `rel="self"` 指向此 endpoint。成功响应的 `Content-Type` 为 `application/divina+json`，包含 `@context`、`metadata.conformsTo`、封面 `images` 和逐页 `readingOrder`。每页 href 使用当前图片流路由；页码仍遵循 `PSE_PAGE_BASE`。Ready archive/catalog 路径同样输出 manifest，图库标识保持稳定，图片资源使用归档的 active version。
 
 归档画廊的 manifest 分两路取数：**元数据优先上游**详情页，因此评论（`x:reviews`）、`subject`、`belongsTo` 等详情字段与未归档画廊一致；**页数、`readingOrder` 与封面走本地 ZIP 归档**，以实际选中文件的页索引为准。只有上游不可用时，metadata 才回退为该画廊的本地快照，保证归档仍可离线阅读（此时不含评论）。上游与本地都不可用时按上游错误响应；未关联本地归档的画廊不受影响。
+
+本地页索引提供逐页 `width` / `height`（原图像素尺寸），归档画廊与 `/opds/v2.0/documents/{id}/manifest` 的 `readingOrder` 每项会带上这两个字段，webtoon 长图可据此预先分配容器、避免滚动抖动。页号与 `PSE_PAGE_BASE` 的对应关系不变。尺寸未知时（在线反代页、尚未重建的旧索引、上游快照）字段被省略，客户端必须容忍缺失并使用 `type` 描述的图片自身尺寸；服务端不会为补齐尺寸而触发图片下载。
 
 如果页数未知或为零，服务端返回 503，因为 Divina manifest 需要非空的 `readingOrder`。不会为此触发归档或图片下载。
 

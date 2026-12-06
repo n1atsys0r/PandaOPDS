@@ -1897,7 +1897,7 @@
           "opds2"
         ],
         "summary": "Divina Gallery Manifest",
-        "description": "Returns a Readium Divina manifest with a nonempty per-page readingOrder. Metadata prefers the upstream detail page, so archived galleries keep comments, subjects and favorites; subjects follow TAG_TRANSLATION_ENABLED exactly like gallery feeds. When an associated local ZIP master is readable, readingOrder pages and numberOfPages come from that file; the local publication snapshot is used only when upstream is unavailable. If the page count is unknown or zero, returns 503 because a valid Divina manifest cannot be produced.",
+        "description": "Returns a Readium Divina manifest with a nonempty per-page readingOrder. Metadata prefers the upstream detail page, so archived galleries keep comments, subjects and favorites; subjects follow TAG_TRANSLATION_ENABLED exactly like gallery feeds. When an associated local ZIP master is readable, readingOrder pages and numberOfPages come from that file; the local publication snapshot is used only when upstream is unavailable. Each readingOrder entry carries width and height when the local page index has the page dimensions (archived galleries); entries for pages streamed from upstream omit them. If the page count is unknown or zero, returns 503 because a valid Divina manifest cannot be produced.",
         "operationId": "gallery_manifest_opds_v2_0_gallery__gid___token__manifest_get",
         "parameters": [
           {
@@ -1961,7 +1961,7 @@
           "opds2"
         ],
         "summary": "Legacy Gallery Publication",
-        "description": "Legacy URL retained for clients that saved it. New catalog entries link to `/manifest`. Returns a top-level publication object. Resolves like the Divina manifest: metadata prefers the upstream detail page, numberOfPages and readingOrder come from a readable associated local ZIP master, and the local snapshot is used only when upstream is unavailable. A gallery with neither source returns the upstream error.",
+        "description": "Legacy URL retained for clients that saved it. New catalog entries link to `/manifest`. Returns a top-level publication object. Resolves like the Divina manifest: metadata prefers the upstream detail page, numberOfPages and readingOrder come from a readable associated local ZIP master, and the local snapshot is used only when upstream is unavailable. readingOrder entries carry width and height when the local page index knows the page dimensions. A gallery with neither source returns the upstream error.",
         "operationId": "gallery_publication_opds_v2_0_gallery__gid___token__publication_get",
         "parameters": [
           {
@@ -2185,6 +2185,20 @@
         "responses": {
           "200": {
             "description": "Successful response",
+            "headers": {
+              "X-Image-Width": {
+                "description": "Pixel width of the served page when the local page index knows it; absent for upstream-proxied pages and unindexed archives.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Image-Height": {
+                "description": "Pixel height of the served page when the local page index knows it; absent otherwise.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "image/jpeg": {
                 "schema": {
@@ -6593,6 +6607,20 @@
         "responses": {
           "200": {
             "description": "Image bytes",
+            "headers": {
+              "X-Image-Width": {
+                "description": "Pixel width of the served page when the local page index knows it; absent for upstream-proxied pages and unindexed archives.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Image-Height": {
+                "description": "Pixel height of the served page when the local page index knows it; absent otherwise.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "image/jpeg": {
                 "schema": {
@@ -7820,6 +7848,16 @@
           },
           "templated": {
             "type": "boolean"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Pixel width of the linked page image. Present only when the local page index knows it (archived pages); omitted when unknown, so clients must treat it as optional."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Pixel height of the linked page image. Present only when the local page index knows it (archived pages); omitted when unknown, so clients must treat it as optional. Webtoon pages can be much taller than they are wide."
           }
         }
       },

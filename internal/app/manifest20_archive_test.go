@@ -35,6 +35,13 @@ func (f galleryDetailFixtureTransport) RoundTrip(r *http.Request) (*http.Respons
 // associated local ZIP whose page count differs from upstream metadata.
 func associatedArchiveServer(t *testing.T, transport http.RoundTripper) (*Server, string) {
 	t.Helper()
+	return associatedArchiveServerWith(t, transport, func(path string) { writeTestArchive(t, path, "page") })
+}
+
+// associatedArchiveServerWith is associatedArchiveServer with a caller-supplied
+// archive writer, so tests can control page counts, MIME types and dimensions.
+func associatedArchiveServerWith(t *testing.T, transport http.RoundTripper, writeArchive func(path string)) (*Server, string) {
+	t.Helper()
 	fixture, err := os.ReadFile("../../tests/fixtures/detail_page.html")
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +51,7 @@ func associatedArchiveServer(t *testing.T, transport http.RoundTripper) (*Server
 	}
 	base := t.TempDir()
 	archiveRoot := filepath.Join(base, "archive")
-	writeTestArchive(t, filepath.Join(archiveRoot, "archived.cbz"), "page")
+	writeArchive(filepath.Join(archiveRoot, "archived.cbz"))
 	db, err := storage.Open(filepath.Join(base, "db.sqlite"))
 	if err != nil {
 		t.Fatal(err)

@@ -30,9 +30,14 @@ func (s *Server) streamPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Documents != nil {
 		if d, lookup := s.Documents.AssociatedDocument(r.Context(), gid, token); lookup == nil {
-			data, typ, e := s.Documents.OpenPage(r.Context(), d.ID, page-s.Settings.PSEPageBase)
+			index := page - s.Settings.PSEPageBase
+			data, typ, e := s.Documents.OpenPage(r.Context(), d.ID, index)
 			if e == nil {
-				writeBytes(w, 200, typ, map[string]string{"Cache-Control": "no-cache"}, data)
+				headers := map[string]string{"Cache-Control": "no-cache"}
+				if info, ok, err := s.Documents.PageInfoAt(r.Context(), d.ID, index); err == nil && ok && info.Width > 0 && info.Height > 0 {
+					headers["X-Image-Width"], headers["X-Image-Height"] = strconv.Itoa(info.Width), strconv.Itoa(info.Height)
+				}
+				writeBytes(w, 200, typ, headers, data)
 				return
 			}
 		}

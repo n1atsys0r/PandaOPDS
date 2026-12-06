@@ -115,10 +115,16 @@ func migrate(db *sql.DB) error {
 	if err = tx.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		return err
 	}
-	if version > 10 {
+	if version > 11 {
 		return fmt.Errorf("database schema version %d is newer than this application supports", version)
 	}
+	if version == 11 {
+		return tx.Commit()
+	}
 	if version == 10 {
+		if err := migratePageDimensions(tx); err != nil {
+			return err
+		}
 		return tx.Commit()
 	}
 	if version == 9 {
@@ -129,6 +135,9 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(10,?)`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			return err
+		}
+		if err := migratePageDimensions(tx); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -256,6 +265,26 @@ CREATE TABLE IF NOT EXISTS archive_delete_payloads(intent_id TEXT NOT NULL REFER
 		if _, err := tx.Exec(`INSERT INTO schema_migrations(version,applied_at)VALUES(10,?)`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 			return err
 		}
+		version = 10
+	}
+	if version == 10 {
+		if err := ensureDocumentPagesTable(tx); err != nil {
+			return err
+		}
+		for _, col := range []struct{ name, stmt string }{
+			{"width", `ALTER TABLE document_pages ADD COLUMN width INTEGER NOT NULL DEFAULT 0`},
+			{"height", `ALTER TABLE document_pages ADD COLUMN height INTEGER NOT NULL DEFAULT 0`},
+		} {
+			if err := addColumnIfMissing(tx, "document_pages", col.name, col.stmt); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(`PRAGMA user_version=11`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO schema_migrations(version,applied_at)VALUES(11,?)`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+			return err
+		}
 		return tx.Commit()
 	}
 	_, err = tx.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
@@ -263,7 +292,7 @@ CREATE TABLE IF NOT EXISTS publications(id INTEGER PRIMARY KEY, provider TEXT NO
 CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY, archive_path TEXT NOT NULL, format TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, mtime_ns INTEGER NOT NULL DEFAULT 0, content_sha256 TEXT, status TEXT NOT NULL, publication_id INTEGER REFERENCES publications(id), association_source TEXT, association_evidence TEXT, progression_target TEXT NOT NULL DEFAULT 'document', progression_gid INTEGER NOT NULL DEFAULT 0, progression_token TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', page_count INTEGER NOT NULL DEFAULT 0, scan_run_id TEXT, missing_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS documents_status_path ON documents(status,archive_path);
 CREATE UNIQUE INDEX IF NOT EXISTS documents_available_path ON documents(archive_path) WHERE status='available';
-CREATE TABLE IF NOT EXISTS document_pages(document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,page_index INTEGER NOT NULL,central_index INTEGER NOT NULL,entry_name TEXT NOT NULL,mime TEXT NOT NULL,size INTEGER NOT NULL,PRIMARY KEY(document_id,page_index));
+CREATE TABLE IF NOT EXISTS document_pages(document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,page_index INTEGER NOT NULL,central_index INTEGER NOT NULL,entry_name TEXT NOT NULL,mime TEXT NOT NULL,size INTEGER NOT NULL,width INTEGER NOT NULL DEFAULT 0,height INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(document_id,page_index));
 CREATE TABLE IF NOT EXISTS archive_scan_runs(id TEXT PRIMARY KEY,status TEXT NOT NULL,started_at TEXT NOT NULL,finished_at TEXT,files_seen INTEGER NOT NULL DEFAULT 0,documents_found INTEGER NOT NULL DEFAULT 0,error TEXT);
 CREATE TABLE IF NOT EXISTS covers(publication_id INTEGER PRIMARY KEY REFERENCES publications(id) ON DELETE CASCADE, mime TEXT NOT NULL, data BLOB NOT NULL, sha256 TEXT NOT NULL, source TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS archive_works(id INTEGER PRIMARY KEY, provider TEXT NOT NULL, gid INTEGER NOT NULL, token TEXT NOT NULL, active_gid INTEGER NOT NULL, active_token TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, state_path TEXT NOT NULL DEFAULT '', raw_state_json TEXT NOT NULL DEFAULT '{}', UNIQUE(provider,gid,token));
@@ -298,7 +327,7 @@ PRAGMA user_version=8;`)
 	if err := migrateArchiveAssociationIdentity(tx); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`PRAGMA user_version=10; INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(10,?);`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+	if _, err := tx.Exec(`PRAGMA user_version=11; INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(10,?); INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(11,?);`, time.Now().UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -322,6 +351,36 @@ UPDATE documents SET publication_id=NULL,association_source='manual',association
 		return err
 	}
 	_, err = tx.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS documents_publication_unique ON documents(publication_id) WHERE publication_id IS NOT NULL; PRAGMA user_version=9; INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(9,?);`, now)
+	return err
+}
+
+// migratePageDimensions adds the per-page pixel dimensions introduced by schema
+// version 11. ensureDocumentPagesTable covers databases created before the page
+// index table existed.
+func migratePageDimensions(tx *sql.Tx) error {
+	if err := ensureDocumentPagesTable(tx); err != nil {
+		return err
+	}
+	for _, col := range []struct{ name, stmt string }{
+		{"width", `ALTER TABLE document_pages ADD COLUMN width INTEGER NOT NULL DEFAULT 0`},
+		{"height", `ALTER TABLE document_pages ADD COLUMN height INTEGER NOT NULL DEFAULT 0`},
+	} {
+		if err := addColumnIfMissing(tx, "document_pages", col.name, col.stmt); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`PRAGMA user_version=11`); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(11,?)`, time.Now().UTC().Format(time.RFC3339Nano))
+	return err
+}
+
+// ensureDocumentPagesTable covers databases created before the page index
+// table existed: page index queries assume it, and ALTER TABLE cannot add
+// columns to a missing table.
+func ensureDocumentPagesTable(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS document_pages(document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,page_index INTEGER NOT NULL,central_index INTEGER NOT NULL,entry_name TEXT NOT NULL,mime TEXT NOT NULL,size INTEGER NOT NULL,width INTEGER NOT NULL DEFAULT 0,height INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(document_id,page_index))`)
 	return err
 }
 

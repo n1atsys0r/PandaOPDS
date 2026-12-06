@@ -1514,10 +1514,10 @@ func (s *Server) applyLocalReading(ctx context.Context, pub map[string]any, d do
 	if metadata, ok := pub["metadata"].(map[string]any); ok {
 		metadata["numberOfPages"] = count
 	}
-	mimes, mimeErr := s.Documents.PageMIMEs(ctx, d.ID)
+	pages, pageErr := s.Documents.PageInfos(ctx, d.ID)
 	profile := feed.MIMEImage
-	if mimeErr != nil || len(mimes) == 0 {
-		mimes = nil
+	if pageErr != nil || len(pages) == 0 {
+		pages = nil
 		if mime, e := s.Documents.PageMIMEProfile(ctx, d.ID); e == nil && mime != "" {
 			profile = mime
 		}
@@ -1525,13 +1525,17 @@ func (s *Server) applyLocalReading(ctx context.Context, pub map[string]any, d do
 	reading := make([]map[string]any, 0, count)
 	for p := 0; p < count; p++ {
 		pageType := profile
-		if p < len(mimes) && mimes[p] != "" {
-			pageType = mimes[p]
+		if p < len(pages) && pages[p].MIME != "" {
+			pageType = pages[p].MIME
 		}
-		reading = append(reading, map[string]any{
+		link := map[string]any{
 			"href": s.builder().Href(fmt.Sprintf("/stream/%d/%s/page/%d", gid, url.PathEscape(token), p+s.Settings.PSEPageBase)),
 			"type": pageType,
-		})
+		}
+		if p < len(pages) && pages[p].Width > 0 && pages[p].Height > 0 {
+			link["width"], link["height"] = pages[p].Width, pages[p].Height
+		}
+		reading = append(reading, link)
 	}
 	pub["readingOrder"] = reading
 	thumb := s.builder().Href(fmt.Sprintf("/image/%d/%s/thumb", gid, url.PathEscape(token)))

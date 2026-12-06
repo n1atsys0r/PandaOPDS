@@ -27,6 +27,7 @@ import (
 
 	_ "golang.org/x/image/webp"
 	"pandaopds/internal/storage"
+	"pandaopds/internal/zipio"
 )
 
 const (
@@ -53,11 +54,14 @@ type Store struct {
 	rollbackDelete  func(Document) error
 }
 
+// newZipReader opens the archive directory through a read-ahead wrapper so
+// member reads do not turn into thousands of small FUSE/cloud requests. Tests
+// may inject their own reader and bypass the wrapper.
 func (s *Store) newZipReader(file *os.File, size int64) (*zip.Reader, error) {
 	if s.zipReaderHook != nil {
 		return s.zipReaderHook(file, size)
 	}
-	return zip.NewReader(file, size)
+	return zipio.NewReader(file, size)
 }
 
 // ValidationError keeps the stage and underlying cause of a failed document
@@ -155,6 +159,12 @@ type PageInfo struct {
 	EntryName    string
 	MIME         string
 	Size         uint64
+	// Width and Height are the decoded pixel dimensions of the page image.
+	// They are captured while the page index is built and persisted so manifest
+	// readers can size image containers before loading the pages. Zero means the
+	// row predates schema version 11 and the index has not been rebuilt yet.
+	Width  int
+	Height int
 }
 
 func New(db *storage.DB, root string) (*Store, error) {
@@ -625,7 +635,7 @@ func (s *Store) inspect(ctx context.Context, path, rel string, before os.FileInf
 	if st.Size() <= 0 || st.Size() > maxArchiveBytes {
 		return invalid, false, nil
 	}
-	zw, err := zip.NewReader(f, st.Size())
+	zw, err := s.newZipReader(f, st.Size())
 	if err != nil {
 		return invalid, false, nil
 	}
@@ -751,7 +761,7 @@ func (s *Store) upsert(ctx context.Context, d Document, runID string) error {
 
 func insertPageIndex(ctx context.Context, tx *sql.Tx, id string, pages []PageInfo) error {
 	for _, page := range pages {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO document_pages(document_id,page_index,central_index,entry_name,mime,size)VALUES(?,?,?,?,?,?)`, id, page.Index, page.CentralIndex, page.EntryName, page.MIME, page.Size); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO document_pages(document_id,page_index,central_index,entry_name,mime,size,width,height)VALUES(?,?,?,?,?,?,?,?)`, id, page.Index, page.CentralIndex, page.EntryName, page.MIME, page.Size, page.Width, page.Height); err != nil {
 			return err
 		}
 	}
@@ -1052,7 +1062,7 @@ func (s *Store) EnsurePageIndex(ctx context.Context, id string) (Document, []Pag
 		return Document{}, nil, &ValidationError{Reason: "invalid_archive", Phase: "open", Path: d.Path, StoredSize: d.Size, StoredMTime: d.MTimeNS, Cause: ErrInvalidArchive}
 	}
 	currentMTime := before.ModTime().UnixNano()
-	indexMatchesCurrent := d.Size == before.Size() && d.MTimeNS == currentMTime && d.PageCount > 0 && len(pages) == d.PageCount
+	indexMatchesCurrent := d.Size == before.Size() && d.MTimeNS == currentMTime && d.PageCount > 0 && len(pages) == d.PageCount && pageIndexComplete(pages)
 	if indexMatchesCurrent {
 		tx, txErr := s.db.BeginTx(ctx, nil)
 		if txErr != nil {
@@ -1486,7 +1496,7 @@ func readablePages(ctx context.Context, zr *zip.Reader) ([]PageInfo, error) {
 			return nil, fmt.Errorf("decode image member %q: %w", zf.Name, err)
 		}
 		if cfg.Width > 0 && cfg.Height > 0 {
-			valid = append(valid, PageInfo{Index: len(valid), CentralIndex: indexed.index, EntryName: zf.Name, MIME: mimeForFormat(format), Size: zf.UncompressedSize64})
+			valid = append(valid, PageInfo{Index: len(valid), CentralIndex: indexed.index, EntryName: zf.Name, MIME: mimeForFormat(format), Size: zf.UncompressedSize64, Width: cfg.Width, Height: cfg.Height})
 		} else {
 			return nil, fmt.Errorf("decode image member %q: invalid dimensions", zf.Name)
 		}
@@ -1519,7 +1529,7 @@ func (s *Store) replacePageIndex(ctx context.Context, id string, pages []PageInf
 		return e
 	}
 	for _, p := range pages {
-		if _, e = tx.ExecContext(ctx, `INSERT INTO document_pages(document_id,page_index,central_index,entry_name,mime,size)VALUES(?,?,?,?,?,?)`, id, p.Index, p.CentralIndex, p.EntryName, p.MIME, p.Size); e != nil {
+		if _, e = tx.ExecContext(ctx, `INSERT INTO document_pages(document_id,page_index,central_index,entry_name,mime,size,width,height)VALUES(?,?,?,?,?,?,?,?)`, id, p.Index, p.CentralIndex, p.EntryName, p.MIME, p.Size, p.Width, p.Height); e != nil {
 			return e
 		}
 	}
@@ -1527,7 +1537,7 @@ func (s *Store) replacePageIndex(ctx context.Context, id string, pages []PageInf
 }
 
 func (s *Store) pageIndex(ctx context.Context, id string) ([]PageInfo, error) {
-	rows, e := s.db.QueryContext(ctx, `SELECT page_index,central_index,entry_name,mime,size FROM document_pages WHERE document_id=? ORDER BY page_index`, id)
+	rows, e := s.db.QueryContext(ctx, `SELECT page_index,central_index,entry_name,mime,size,width,height FROM document_pages WHERE document_id=? ORDER BY page_index`, id)
 	if e != nil {
 		return nil, e
 	}
@@ -1535,7 +1545,7 @@ func (s *Store) pageIndex(ctx context.Context, id string) ([]PageInfo, error) {
 	out := []PageInfo{}
 	for rows.Next() {
 		var p PageInfo
-		if e = rows.Scan(&p.Index, &p.CentralIndex, &p.EntryName, &p.MIME, &p.Size); e != nil {
+		if e = rows.Scan(&p.Index, &p.CentralIndex, &p.EntryName, &p.MIME, &p.Size, &p.Width, &p.Height); e != nil {
 			return nil, e
 		}
 		out = append(out, p)
@@ -1574,8 +1584,32 @@ func (s *Store) CachedPageMIME(ctx context.Context, id string, page int) (string
 	return mime, true, nil
 }
 
-func (s *Store) PageMIMEs(ctx context.Context, id string) ([]string, error) {
+// pageIndexComplete reports whether a cached page index carries the per-page
+// pixel dimensions introduced by schema version 11. A zero dimension only
+// occurs in an index written before that revision: readablePages rejects pages
+// without positive dimensions, so this check never rejects valid data.
+func pageIndexComplete(pages []PageInfo) bool {
+	for _, page := range pages {
+		if page.Width <= 0 || page.Height <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// PageInfos returns the persisted page index without reading archive members.
+// The returned rows carry the entry name, MIME type, uncompressed size and
+// pixel dimensions of each page, and are safe to call on every manifest build.
+func (s *Store) PageInfos(ctx context.Context, id string) ([]PageInfo, error) {
 	_, pages, e := s.EnsurePageIndex(ctx, id)
+	if e != nil {
+		return nil, e
+	}
+	return pages, nil
+}
+
+func (s *Store) PageMIMEs(ctx context.Context, id string) ([]string, error) {
+	pages, e := s.PageInfos(ctx, id)
 	if e != nil {
 		return nil, e
 	}
@@ -1584,6 +1618,44 @@ func (s *Store) PageMIMEs(ctx context.Context, id string) ([]string, error) {
 		out[i] = p.MIME
 	}
 	return out, nil
+}
+
+// WarmPageIndex eagerly builds and persists the page index, including pixel
+// dimensions, for a newly published archive. Publishing already knows the
+// file, so this moves the member probe into the archive job instead of the
+// first reader's request, which matters on FUSE/cloud archive mounts. It is
+// idempotent: a complete index is only signature-checked.
+func (s *Store) WarmPageIndex(ctx context.Context, id string) error {
+	d, pages, err := s.EnsurePageIndex(ctx, id)
+	if err != nil {
+		return err
+	}
+	if d.PageCount <= 0 || len(pages) != d.PageCount {
+		return fmt.Errorf("page index for document %s is incomplete", id)
+	}
+	return nil
+}
+
+// PageInfoAt returns one persisted page row by index without opening the
+// archive. It is used where a single page is about to be streamed and the
+// dimensions are wanted in the response headers.
+func (s *Store) PageInfoAt(ctx context.Context, id string, page int) (PageInfo, bool, error) {
+	if page < 0 {
+		return PageInfo{}, false, nil
+	}
+	d, err := s.Get(ctx, id)
+	if err != nil {
+		return PageInfo{}, false, err
+	}
+	p := PageInfo{Index: page}
+	err = s.db.QueryRowContext(ctx, `SELECT p.central_index,p.entry_name,p.mime,p.size,p.width,p.height FROM document_pages p JOIN documents d ON d.id=p.document_id WHERE p.document_id=? AND p.page_index=? AND d.page_count>0 AND (SELECT COUNT(*) FROM document_pages WHERE document_id=d.id)=d.page_count`, d.ID, page).Scan(&p.CentralIndex, &p.EntryName, &p.MIME, &p.Size, &p.Width, &p.Height)
+	if err == sql.ErrNoRows {
+		return PageInfo{}, false, nil
+	}
+	if err != nil {
+		return PageInfo{}, false, err
+	}
+	return p, true, nil
 }
 
 // PageMIMEProfile returns the common page MIME, or image/* when pages use more
@@ -1934,7 +2006,7 @@ func naturalLess(a, b string) bool {
 			for y < len(bb) && bb[y] >= '0' && bb[y] <= '9' {
 				y++
 			}
-			ax, bx := i, y
+			ax, bx := i, j
 			for ax < x-1 && aa[ax] == '0' {
 				ax++
 			}

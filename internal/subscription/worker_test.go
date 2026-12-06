@@ -710,6 +710,12 @@ func TestReadyArchiveRegistersOnlyVerifiedZipAndExactQuality(t *testing.T) {
 	if err != nil || registered.Status != "available" {
 		t.Fatalf("registered file not readable: %+v err=%v", registered, err)
 	}
+	// Registration must warm the page index so the first reader does not probe
+	// every archive member, and the dimensions must be stored with it.
+	pages, err := docs.PageInfos(context.Background(), registered.ID)
+	if err != nil || registered.PageCount != 1 || len(pages) != 1 || pages[0].Width != 1 || pages[0].Height != 1 {
+		t.Fatalf("registered archive not indexed with dimensions: pageCount=%d pages=%+v err=%v", registered.PageCount, pages, err)
+	}
 	var other int
 	if err = db.QueryRow(`SELECT COUNT(*) FROM documents WHERE id<>? AND status<>'missing'`, id).Scan(&other); err != nil || other != 1 {
 		t.Fatalf("occupied document changed: count=%d err=%v", other, err)

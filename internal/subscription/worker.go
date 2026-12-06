@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -28,6 +29,7 @@ type Worker struct {
 	Archives               *archive.Manager
 	Documents              *document.Store
 	Settings               config.Settings
+	Logger                 *log.Logger
 	db                     *sql.DB
 	mu                     sync.Mutex
 	active                 map[string]context.CancelFunc
@@ -1083,6 +1085,13 @@ func (w *Worker) registerReadyDocument(ctx context.Context, gid int, token strin
 			err = errors.New("registered archive document is not available")
 		}
 		return "", "", err
+	}
+	// Warm the page index now that the archive is in place: probing every member
+	// is cheap locally but expensive on a FUSE/cloud archive mount, and a reader
+	// should not pay for it on the first manifest request. Failure is not fatal;
+	// the lazy index path still builds it on demand.
+	if warmErr := w.Documents.WarmPageIndex(ctx, verified.ID); warmErr != nil && w.Logger != nil {
+		w.Logger.Printf("archive page index warmup failed for document %s: %v", verified.ID, warmErr)
 	}
 	var quality string
 	archiveState := w.Archives.Status(gid, token)

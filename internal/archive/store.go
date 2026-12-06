@@ -1379,7 +1379,7 @@ func (s *Store) GetPage(gid int, token string, page int) ([]byte, bool, error) {
 	s.mu.RUnlock()
 
 	if s.zipPool == nil {
-		r, err := zip.OpenReader(p)
+		r, err := openZipSource(p)
 		if err != nil {
 			return nil, false, err
 		}
@@ -1406,7 +1406,7 @@ func (s *Store) GetPage(gid int, token string, page int) ([]byte, bool, error) {
 	return b, ok, readErr
 }
 
-func readZipPage(r *zip.ReadCloser, page int) ([]byte, bool, error) {
+func readZipPage(r *zipSource, page int) ([]byte, bool, error) {
 	if page < 0 || page >= len(r.File) {
 		return nil, false, nil
 	}

@@ -12,6 +12,7 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -987,4 +988,207 @@ func mustFirstID(t *testing.T, s *Store) string {
 		t.Fatalf("expected one doc, got %d", len(items))
 	}
 	return items[0].ID
+}
+
+func solidPNGSize(t *testing.T, width, height int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestPageIndexPersistsPixelDimensions(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "sized.cbz"), map[string][]byte{
+		"01.png": solidPNGSize(t, 3, 7),
+		"02.png": solidPNGSize(t, 5, 11),
+	})
+	ctx := context.Background()
+	if _, err := s.Scan(ctx); err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := s.List(ctx, 1, 20, "", "false")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("documents=%d err=%v", len(items), err)
+	}
+	id := items[0].ID
+	pages, err := s.PageInfos(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]int{"01.png": {3, 7}, "02.png": {5, 11}}
+	if len(pages) != len(want) {
+		t.Fatalf("pages=%d want %d", len(pages), len(want))
+	}
+	for index, page := range pages {
+		size, ok := want[page.EntryName]
+		if !ok {
+			t.Fatalf("unexpected page %q", page.EntryName)
+		}
+		if page.Index != index || page.Width != size[0] || page.Height != size[1] {
+			t.Fatalf("page %q = %dx%d want %dx%d", page.EntryName, page.Width, page.Height, size[0], size[1])
+		}
+		byIndex, found, err := s.PageInfoAt(ctx, id, index)
+		if err != nil || !found {
+			t.Fatalf("PageInfoAt(%d) ok=%v err=%v", index, found, err)
+		}
+		if byIndex.EntryName != page.EntryName || byIndex.Width != size[0] || byIndex.Height != size[1] || byIndex.MIME != "image/png" {
+			t.Fatalf("PageInfoAt(%d) = %+v", index, byIndex)
+		}
+	}
+	if _, found, err := s.PageInfoAt(ctx, id, 2); err != nil || found {
+		t.Fatalf("out of range page found=%v err=%v", found, err)
+	}
+}
+
+func TestIndexWithoutSavedDimensionsIsRebuiltOnce(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "legacy.cbz"), map[string][]byte{"01.png": solidPNGSize(t, 2, 9)})
+	ctx := context.Background()
+	if _, err := s.Scan(ctx); err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := s.List(ctx, 1, 20, "", "false")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("documents=%d err=%v", len(items), err)
+	}
+	id := items[0].ID
+	if _, err := s.PageInfos(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an index written before schema version 11.
+	if _, err := s.db.Exec(`UPDATE document_pages SET width=0,height=0 WHERE document_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	builds := 0
+	s.zipReaderHook = func(f *os.File, size int64) (*zip.Reader, error) {
+		builds++
+		return zip.NewReader(f, size)
+	}
+	pages, err := s.PageInfos(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if builds != 1 {
+		t.Fatalf("rebuilds=%d want 1", builds)
+	}
+	if len(pages) != 1 || pages[0].Width != 2 || pages[0].Height != 9 {
+		t.Fatalf("rebuilt pages=%+v", pages)
+	}
+	if _, err := s.PageInfos(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if builds != 1 {
+		t.Fatalf("complete index rebuilt again: builds=%d", builds)
+	}
+}
+
+// A page larger than the read-ahead window must still be extracted byte for
+// byte and indexed with correct dimensions.
+func TestLargePageThroughReadAheadWindow(t *testing.T) {
+	s, root := newTestStore(t)
+	img := image.NewNRGBA(image.Rect(0, 0, 1200, 800))
+	rnd := rand.New(rand.NewSource(3)) //nolint:gosec // deterministic noise fixture
+	if _, err := rnd.Read(img.Pix); err != nil {
+		t.Fatal(err)
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, img); err != nil {
+		t.Fatal(err)
+	}
+	if encoded.Len() <= 1<<20 {
+		t.Fatalf("fixture page is %d bytes, expected more than one read-ahead window", encoded.Len())
+	}
+	writeArchive(t, filepath.Join(root, "large.cbz"), map[string][]byte{"001.png": encoded.Bytes()})
+	ctx := context.Background()
+	if _, err := s.Scan(ctx); err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := s.List(ctx, 1, 20, "", "false")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("documents=%d err=%v", len(items), err)
+	}
+	page, mime, err := s.OpenPage(ctx, items[0].ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mime != "image/png" || !bytes.Equal(page, encoded.Bytes()) {
+		t.Fatalf("mime=%q bytes=%d want=%d", mime, len(page), encoded.Len())
+	}
+	info, ok, err := s.PageInfoAt(ctx, items[0].ID, 0)
+	if err != nil || !ok || info.Width != 1200 || info.Height != 800 {
+		t.Fatalf("PageInfoAt=%+v ok=%v err=%v", info, ok, err)
+	}
+}
+
+// A shallow scan registers only stat metadata; warming builds the index once so
+// readers never pay for the member probe.
+func TestWarmPageIndexBuildsShallowScannedArchiveOnce(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "published.cbz"), map[string][]byte{
+		"01.png": solidPNGSize(t, 2, 3),
+		"02.png": solidPNGSize(t, 4, 5),
+	})
+	ctx := context.Background()
+	if _, err := s.Scan(ctx); err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := s.List(ctx, 1, 20, "", "false")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("documents=%d err=%v", len(items), err)
+	}
+	if items[0].PageCount != 0 {
+		t.Fatalf("shallow scan already indexed the archive: %+v", items[0])
+	}
+	builds := 0
+	s.zipReaderHook = func(f *os.File, size int64) (*zip.Reader, error) {
+		builds++
+		return zip.NewReader(f, size)
+	}
+	if err := s.WarmPageIndex(ctx, items[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	warmed, err := s.Get(ctx, items[0].ID)
+	if err != nil || warmed.PageCount != 2 {
+		t.Fatalf("warmed document=%+v err=%v", warmed, err)
+	}
+	pages, err := s.PageInfos(ctx, items[0].ID)
+	if err != nil || len(pages) != 2 {
+		t.Fatalf("warmed pages=%+v err=%v", pages, err)
+	}
+	sizes := map[string][2]int{"01.png": {2, 3}, "02.png": {4, 5}}
+	for _, page := range pages {
+		if size, ok := sizes[page.EntryName]; !ok || page.Width != size[0] || page.Height != size[1] {
+			t.Fatalf("warmed page %q = %dx%d", page.EntryName, page.Width, page.Height)
+		}
+	}
+	if builds != 1 {
+		t.Fatalf("index builds=%d want 1", builds)
+	}
+	if err := s.WarmPageIndex(ctx, items[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if builds != 1 {
+		t.Fatalf("warmup rebuilt a complete index: builds=%d", builds)
+	}
+}
+
+func TestNaturalLessOrdersPageNamesNaturally(t *testing.T) {
+	ordered := []string{"1.png", "2.png", "02.png", "3.png", "10.png", "11.png", "100.png"}
+	for i := 0; i < len(ordered); i++ {
+		for j := i + 1; j < len(ordered); j++ {
+			if !naturalLess(ordered[i], ordered[j]) {
+				t.Fatalf("naturalLess(%q, %q) = false, want true", ordered[i], ordered[j])
+			}
+			if naturalLess(ordered[j], ordered[i]) {
+				t.Fatalf("naturalLess(%q, %q) = true, want false", ordered[j], ordered[i])
+			}
+		}
+	}
+	if naturalLess("1.png", "1.png") {
+		t.Fatal("identical names must not compare as less")
+	}
 }
