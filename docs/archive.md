@@ -24,18 +24,7 @@
 
 已记录的 `archive_path` 始终优先；只有在路径为空时才按布局推导，并先探测旧名。因此旧归档、旧 sidecar 导入和既有书架不会因为命名变化而失联，新下载与新版本发布使用新名字。修改已存在文件的名称需要单独的一次性操作，服务不会在启动或扫描时搬动文件。
 
-需要主动把存量 `<gid>.zip` 统一成新名字时，用仓库里的 `scripts/rename-archive-payloads.sh`（宿主机执行，需要 `sqlite3` 命令行工具）：
-
-```sh
-docker compose stop pandaopds
-DATABASE_PATH=/config/pandaopds.db ARCHIVE_DIR=/data/archives \
-  sh scripts/rename-archive-payloads.sh                 # 默认只预览
-DATABASE_PATH=/config/pandaopds.db ARCHIVE_DIR=/data/archives \
-  sh scripts/rename-archive-payloads.sh --apply         # 实际执行
-docker compose up -d
-```
-
-文件名是文档身份，所以脚本把「改文件」与「`archive_versions.archive_path` + `documents.archive_path` 两处路径」成对完成，并在改名后复核旧路径引用已清空，失败则回滚改名。它会跳过目标已存在、文件大小/修改时间与文档记录不符、存在未完成删除意图或升级清理、以及 token 不是 10 位十六进制的条目；已改名、上次中断在改名与写库之间的条目可重复执行（后者只补数据库）。`archive.zip` 这类旧版布局不改名。执行前请停止服务并备份数据库与归档目录。
+需要主动把存量 `<gid>.zip` 统一成新名字时，这是仓库之外的一次性操作（不随仓库分发）：停服后，把文件改名与 `archive_versions.archive_path`、`documents.archive_path` 两处路径成对更新，并在完成后复核旧路径引用已清空，失败则回滚改名。文件名是文档身份，只改名不改库会让下次扫描把新名字登记成新文档。记录路径指向旧的单根布局（`<gid>/<gid>.zip`）而磁盘上只有 `<gid>.zip` 时，按实际存在的文件处理并把两处路径一起改写；文件大小/修改时间与文档记录不符只作提示，不阻止改名。`archive.zip` 这类旧版布局不改名。执行前请停止服务并备份数据库与归档目录。
 
 ## 本地文件与迁移
 

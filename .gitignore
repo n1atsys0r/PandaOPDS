@@ -69,3 +69,6 @@ app/webui/dist/
 
 # Other
 .plans/
+
+# One-off operator script for renaming existing payloads; kept local, not shipped
+/scripts/rename-archive-payloads.sh
