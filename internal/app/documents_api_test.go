@@ -713,3 +713,67 @@ func TestLocalDocumentManifestEmitsWebtoonReadingProgression(t *testing.T) {
 		t.Fatalf("LocalDocumentManifest readingProgression=%v, want ttb", got)
 	}
 }
+
+func TestBulkPurgeMissingAPIRequiresAcknowledgementAndKeepsOtherRecords(t *testing.T) {
+	root := t.TempDir()
+	archiveRoot := filepath.Join(root, "archive")
+	if err := os.MkdirAll(archiveRoot, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"stale.zip", "kept.zip"} {
+		writeTestArchive(t, filepath.Join(archiveRoot, name), "1")
+	}
+	db, err := storage.Open(filepath.Join(root, "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	docs, err := document.New(db, archiveRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = docs.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(filepath.Join(archiveRoot, "stale.zip")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = docs.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	RegisterDocumentRoutes(mux, docs, feed.Builder{Settings: config.Settings{PSEPageBase: 1}}, DocumentArchiveHooks{})
+
+	unacknowledged := httptest.NewRecorder()
+	mux.ServeHTTP(unacknowledged, httptest.NewRequest(http.MethodPost, "/api/documents/purge-missing", strings.NewReader(`{}`)))
+	if unacknowledged.Code != http.StatusBadRequest {
+		t.Fatalf("unacknowledged purge status=%d body=%s", unacknowledged.Code, unacknowledged.Body)
+	}
+	if _, total, err := docs.List(context.Background(), 1, 10, "missing", ""); err != nil || total != 1 {
+		t.Fatalf("unacknowledged purge removed records: total=%d err=%v", total, err)
+	}
+
+	purge := httptest.NewRecorder()
+	mux.ServeHTTP(purge, httptest.NewRequest(http.MethodPost, "/api/documents/purge-missing", strings.NewReader(`{"acknowledged":true}`)))
+	if purge.Code != http.StatusOK {
+		t.Fatalf("bulk purge status=%d body=%s", purge.Code, purge.Body)
+	}
+	var report struct {
+		Scanned  int `json:"scanned"`
+		Cleared  int `json:"cleared"`
+		Restored int `json:"restored"`
+		Failed   int `json:"failed"`
+	}
+	if err = json.Unmarshal(purge.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Scanned != 1 || report.Cleared != 1 || report.Restored != 0 || report.Failed != 0 {
+		t.Fatalf("bulk purge report=%+v body=%s", report, purge.Body)
+	}
+	if _, total, err := docs.List(context.Background(), 1, 10, "missing", ""); err != nil || total != 0 {
+		t.Fatalf("missing records remain: total=%d err=%v", total, err)
+	}
+	if _, total, err := docs.List(context.Background(), 1, 10, "available", ""); err != nil || total != 1 {
+		t.Fatalf("available record removed: total=%d err=%v", total, err)
+	}
+}

@@ -10,6 +10,33 @@
 
 续传文件与 7z 转换临时文件位于 `CACHE_DIR/archive-staging/`。完成的 ZIP 在 `ARCHIVE_DIR` 中校验后发布，支持本地图片流阅读。图片缓存的容量淘汰不会清理归档。转换、发布和下载并发受 `ARCHIVE_DOWNLOAD_CONCURRENCY` 限制。
 
+## 磁盘布局与文件命名
+
+状态目录与归档目录分离（默认 `ARCHIVE_STATE_DIR=/config/archive`、`ARCHIVE_DIR=/data/archives`）时，归档母本直接位于 `ARCHIVE_DIR`，命名为 `gid@token.zip`（token 小写）。这个名称本身就是 EH 身份：即使数据库丢失，扫描文件名也能重新确定作品，不必打开 ZIP。
+
+旧命名仍然只读兼容，不会被自动重命名：
+
+| 布局 | 触发条件 | 旧母本路径 | 当前母本路径 |
+| --- | --- | --- | --- |
+| `flat-gid` | `ARCHIVE_DIR` 与 `ARCHIVE_STATE_DIR` 不同 | `<ARCHIVE_DIR>/<gid>.zip` | `<ARCHIVE_DIR>/<gid>@<token>.zip` |
+| `flat` | 两个目录相同，且记录来自旧扁平布局 | `<dir>/<gid>.zip` | `<dir>/<gid>@<token>.zip` |
+| `versioned` | 旧版导入（`<gid>/` 目录内） | `<dir>/archive.zip` | 不变 |
+
+已记录的 `archive_path` 始终优先；只有在路径为空时才按布局推导，并先探测旧名。因此旧归档、旧 sidecar 导入和既有书架不会因为命名变化而失联，新下载与新版本发布使用新名字。修改已存在文件的名称需要单独的一次性操作，服务不会在启动或扫描时搬动文件。
+
+需要主动把存量 `<gid>.zip` 统一成新名字时，用仓库里的 `scripts/rename-archive-payloads.sh`（宿主机执行，需要 `sqlite3` 命令行工具）：
+
+```sh
+docker compose stop pandaopds
+DATABASE_PATH=/config/pandaopds.db ARCHIVE_DIR=/data/archives \
+  sh scripts/rename-archive-payloads.sh                 # 默认只预览
+DATABASE_PATH=/config/pandaopds.db ARCHIVE_DIR=/data/archives \
+  sh scripts/rename-archive-payloads.sh --apply         # 实际执行
+docker compose up -d
+```
+
+文件名是文档身份，所以脚本把「改文件」与「`archive_versions.archive_path` + `documents.archive_path` 两处路径」成对完成，并在改名后复核旧路径引用已清空，失败则回滚改名。它会跳过目标已存在、文件大小/修改时间与文档记录不符、存在未完成删除意图或升级清理、以及 token 不是 10 位十六进制的条目；已改名、上次中断在改名与写库之间的条目可重复执行（后者只补数据库）。`archive.zip` 这类旧版布局不改名。执行前请停止服务并备份数据库与归档目录。
+
 ## 本地文件与迁移
 
 归档书架以 `ARCHIVE_DIR` 中实际存在的 ZIP/CBZ 文件为准。启动只恢复 SQLite 状态并导入旧结构化 sidecar，不自动遍历归档目录或打开 ZIP。首次启动后的书架需要用户手动运行普通扫描；普通扫描只读取目录项与文件大小、修改时间，不打开归档内容、不计算哈希。新登记文件的页数显示为未知，打开 manifest 或第一页时才安全读取图片页并缓存页索引。列表与 OPDS summary 不会为未索引文件生成封面请求。
@@ -18,7 +45,7 @@
 
 “深度检查”需要用户在网页确认，或显式运行 `pandaopds archive import --deep`。它会打开归档、读取图片页并计算完整容器 SHA-256，网络挂载目录可能产生较多网盘 I/O；它不是完整 ZIP CRC 校验。默认扫描不会哈希。归档相对路径是文档身份；同路径文件大小或修改时间变化时保留 ID、关联和进度，并清除页索引与缓存哈希。深度扫描只更新可选 SHA-256 和当前页索引，不按哈希差异切换身份；不同路径的文档不会自动合并进度。
 
-扫描发现的 ZIP/CBZ 可包含 EH 作品或普通本地文档；未能证明 EH 身份的文件仍可阅读，但不会继承 EH 进度。文件被移除后会标为缺失；“删除文件”和清除缺失记录是不同操作。删除动作先持久记录精确文件指纹与抑制项，重启时只会验证和恢复该删除意图所列的文件；若文件内容已被替换则转入人工复核。
+扫描发现的 ZIP/CBZ 可包含 EH 作品或普通本地文档；未能证明 EH 身份的文件仍可阅读，但不会继承 EH 进度。文件名形如 `gid@token.zip` 时，普通扫描会解析该身份并向上游批量确认（每 25 个一次 gdata 请求），只有上游返回同一 `(gid, token)` 才建立关联；文件名只是声明，不是证明。未确认的文件保持未关联，扫描结果在 `identity_diagnostics` 中报告 `verified`、`rejected`、`unverified` 计数。无登录态、网络不可用或上游熔断时不会产生关联（fail-closed），扫描本身仍成功；`pandaopds archive import` 不持有上游客户端，因此不做这一步确认。确认成功的归档会顺带写入上游元数据（标题、分类、标签等），列表显示与下载得到的归档一致；它不会创建书架记录，因此刷新元数据与版本升级仍需通过下载流程。文件被移除后会标为缺失；“删除文件”和清除缺失记录是不同操作。删除动作先持久记录精确文件指纹与抑制项，重启时只会验证和恢复该删除意图所列的文件；若文件内容已被替换则转入人工复核。清除缺失记录只删除数据库索引，保留阅读进度与共享出版物数据；单条清理与 `POST /api/documents/purge-missing`（需 `acknowledged=true`）都会先复核文件确实仍不存在，文件已恢复或无法校验的条目会保留并在响应中报告，不会静默删除。
 
 首次启动会在服务提供归档和自动下载前导入可识别的旧归档 JSON、封面、Bolt 进度和旧下载诊断，不打开 ZIP 内容。用户显式运行普通扫描后，服务会按旧 sidecar 保存的安全相对路径与唯一 EH 身份，把仍存在的普通文件和旧出版物元数据关联；旧文件大小、修改时间、哈希和归档状态不作为关联门槛，也不读取归档内容。关联阶段可重复执行，扫描结果显示有限的关联原因计数，不包含旧 sidecar 原文。手动关联或解除关联受保护；关联身份冲突时不自动选择或合并进度。没有旧本地阅读进度时可恢复旧 EH 阅读进度目标；已经存在本地进度时保留本地目标。完成初始元数据导入后，尚未扫描的本地文件不会出现在书架，用户可手动运行普通扫描。
 

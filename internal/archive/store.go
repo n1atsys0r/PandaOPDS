@@ -561,6 +561,13 @@ func (s *Store) versionDirOwnedLocked(rec *rootRecord, gid int, token string) bo
 	return toInt(meta["gid"]) == gid && toString(meta["token"]) == token && toInt(meta["root_gid"]) == rootGID && toString(meta["root_token"]) == rootToken
 }
 
+// archiveFileName is the canonical payload name for one gallery identity. The
+// file then carries the EH identity itself, so a rebuilt database can recover
+// it from file names alone.
+func archiveFileName(gid int, token string) string {
+	return fmt.Sprintf("%d@%s.zip", gid, strings.ToLower(token))
+}
+
 func (s *Store) archivePathLocked(rec *rootRecord, gid int, token string) string {
 	if state := s.versionStateLocked(rec, gid, token); state != nil {
 		if stored := toString(state["archive_path"]); stored != "" {
@@ -587,16 +594,89 @@ func (s *Store) archivePathLocked(rec *rootRecord, gid int, token string) string
 		return ""
 	}
 	dataDir := filepath.Join(s.DataRoot, rel)
-	if toString(rec.meta["payload_layout"]) == "flat-gid" {
+	current := s.payloadPathLocked(rec, dir, dataDir, gid, token, true)
+	if legacy := s.payloadPathLocked(rec, dir, dataDir, gid, token, false); legacy != current {
+		if st, err := os.Lstat(current); err == nil && st.Mode().IsRegular() {
+			return current
+		}
+		if st, err := os.Lstat(legacy); err == nil && st.Mode().IsRegular() {
+			return legacy
+		}
+	}
+	return current
+}
+
+// payloadPathLocked derives the payload path for one identity. modern selects
+// the gid@token.zip name; the legacy form stays readable so payloads written
+// before the rename keep working without an automatic migration.
+func (s *Store) payloadPathLocked(rec *rootRecord, dir, dataDir string, gid int, token string, modern bool) string {
+	flat := dir == rec.dir && toString(rec.meta["layout"]) == "flat"
+	switch {
+	case toString(rec.meta["payload_layout"]) == "flat-gid":
+		if modern {
+			return filepath.Join(s.DataRoot, archiveFileName(gid, token))
+		}
 		return filepath.Join(s.DataRoot, strconv.Itoa(gid)+".zip")
-	}
-	if dir == rec.dir && toString(rec.meta["layout"]) == "flat" {
+	case flat:
+		if modern {
+			return filepath.Join(dataDir, archiveFileName(gid, token))
+		}
 		return filepath.Join(dataDir, strconv.Itoa(gid)+".zip")
-	}
-	if dir == rec.dir && rec.legacy && gid == toInt(rec.meta["gid"]) && token == toString(rec.meta["token"]) {
+	default:
 		return filepath.Join(dataDir, zipName)
 	}
-	return filepath.Join(dataDir, zipName)
+}
+
+// payloadCollisionLocked reports an unowned payload file a new shelf would
+// collide with. Split storage keeps payloads directly under DataRoot, so both
+// the legacy <gid>.zip and any gid@token.zip must block the claim.
+func (s *Store) payloadCollisionLocked(gid int) (string, error) {
+	if filepath.Clean(s.Root) == filepath.Clean(s.DataRoot) {
+		return "", nil
+	}
+	legacy := filepath.Join(s.DataRoot, strconv.Itoa(gid)+".zip")
+	if _, err := os.Lstat(legacy); err == nil {
+		return legacy, nil
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	matches, err := os.ReadDir(s.DataRoot)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	prefix := strconv.Itoa(gid) + "@"
+	for _, entry := range matches {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(strings.ToLower(name), ".zip") {
+			continue
+		}
+		return filepath.Join(s.DataRoot, name), nil
+	}
+	return "", nil
+}
+
+// targetCollisionLocked checks the directory (single-root layouts) or payload
+// file (split storage) that a version rebind must not take over.
+func (s *Store) targetCollisionLocked(gid int) error {
+	if filepath.Clean(s.Root) != filepath.Clean(s.DataRoot) {
+		path, err := s.payloadCollisionLocked(gid)
+		if err != nil {
+			return err
+		}
+		if path != "" {
+			return errors.New("target gallery directory already exists without matching shelf ownership")
+		}
+		return nil
+	}
+	if _, err := os.Lstat(filepath.Join(s.DataRoot, strconv.Itoa(gid))); err == nil {
+		return errors.New("target gallery directory already exists without matching shelf ownership")
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 func (s *Store) stateFileNameLocked(rec *rootRecord, gid int, token string) string {
@@ -1025,12 +1105,10 @@ func (s *Store) Upsert(gid int, token string, patch map[string]any) (map[string]
 	}
 	if rec == nil {
 		rootDir := filepath.Join(s.Root, strconv.Itoa(gid))
-		if filepath.Clean(s.Root) != filepath.Clean(s.DataRoot) {
-			if _, err := os.Lstat(filepath.Join(s.DataRoot, strconv.Itoa(gid)+".zip")); err == nil {
-				return nil, errors.New("archive payload already exists without matching shelf ownership")
-			} else if !os.IsNotExist(err) {
-				return nil, err
-			}
+		if path, e := s.payloadCollisionLocked(gid); e != nil {
+			return nil, e
+		} else if path != "" {
+			return nil, errors.New("archive payload already exists without matching shelf ownership")
 		}
 		if s.db == nil {
 			if entries, err := os.ReadDir(rootDir); err == nil && len(entries) != 0 {
@@ -1077,14 +1155,8 @@ func (s *Store) Upsert(gid int, token string, patch map[string]any) (map[string]
 				return nil, errors.New("target gallery gid already belongs to another token")
 			}
 		}
-		collisionPath := filepath.Join(s.DataRoot, strconv.Itoa(gid))
-		if filepath.Clean(s.Root) != filepath.Clean(s.DataRoot) {
-			collisionPath = filepath.Join(s.DataRoot, strconv.Itoa(gid)+".zip")
-		}
-		if _, err := os.Lstat(collisionPath); err == nil {
-			return nil, errors.New("target gallery directory already exists without matching shelf ownership")
-		} else if !os.IsNotExist(err) {
-			return nil, err
+		if e := s.targetCollisionLocked(gid); e != nil {
+			return nil, e
 		}
 		s.registerIdentityLocked(rec, gid, token)
 	}
@@ -1204,12 +1276,10 @@ func (s *Store) CanStart(gid int, token string) error {
 		}
 	}
 	rootDir := filepath.Join(s.DataRoot, strconv.Itoa(gid))
-	if filepath.Clean(s.Root) != filepath.Clean(s.DataRoot) {
-		if _, err := os.Lstat(filepath.Join(s.DataRoot, strconv.Itoa(gid)+".zip")); err == nil {
-			return errors.New("archive payload already exists without matching shelf ownership")
-		} else if !os.IsNotExist(err) {
-			return err
-		}
+	if path, err := s.payloadCollisionLocked(gid); err != nil {
+		return err
+	} else if path != "" {
+		return errors.New("archive payload already exists without matching shelf ownership")
 	}
 	if entries, err := os.ReadDir(rootDir); err == nil && len(entries) != 0 {
 		return errors.New("archive root directory already exists without matching shelf ownership")
@@ -1473,16 +1543,7 @@ func (s *Store) WriteMetadata(gid int, token string, payload any) error {
 		return errors.New("archive root ownership conflict")
 	}
 	if s.db != nil {
-		tx, e := s.db.Begin()
-		if e != nil {
-			return e
-		}
-		defer tx.Rollback()
-		now := time.Now().UTC().Format(time.RFC3339Nano)
-		if e = upsertPublicationMetadata(tx, gid, token, string(b), now, now); e != nil {
-			return e
-		}
-		return tx.Commit()
+		return s.writePublicationMetadataLocked(gid, token, b)
 	}
 	if err := s.writeDirtyMarker(); err != nil {
 		return err
@@ -1492,6 +1553,35 @@ func (s *Store) WriteMetadata(gid int, token string, payload any) error {
 	}
 	s.scheduleIndexSnapshotLocked()
 	return nil
+}
+
+// WritePublicationMetadata stores gallery metadata without requiring a shelf
+// record. Scans use it after upstream identity confirmation so the archive list
+// can show real titles for payloads that were never downloaded here.
+func (s *Store) WritePublicationMetadata(gid int, token string, payload any) error {
+	b, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return errors.New("publication metadata requires SQLite storage")
+	}
+	return s.writePublicationMetadataLocked(gid, token, b)
+}
+
+func (s *Store) writePublicationMetadataLocked(gid int, token string, b []byte) error {
+	tx, e := s.db.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if e = upsertPublicationMetadata(tx, gid, token, string(b), now, now); e != nil {
+		return e
+	}
+	return tx.Commit()
 }
 
 func (s *Store) ReadMetadata(gid int, token string) (map[string]any, error) {
@@ -1839,13 +1929,7 @@ func (s *Store) CanAddVersion(rootGID int, rootToken string, targetGID int, targ
 			return errors.New("target gallery gid already belongs to another token")
 		}
 	}
-	targetCollision := filepath.Join(s.DataRoot, strconv.Itoa(targetGID))
-	if filepath.Clean(s.Root) != filepath.Clean(s.DataRoot) {
-		targetCollision = filepath.Join(s.DataRoot, strconv.Itoa(targetGID)+".zip")
-	}
-	if _, err := os.Lstat(targetCollision); err == nil {
-		return errors.New("target gallery directory already exists without matching shelf ownership")
-	} else if !os.IsNotExist(err) {
+	if err := s.targetCollisionLocked(targetGID); err != nil {
 		return err
 	}
 	return nil
@@ -2890,12 +2974,10 @@ func (s *Store) Catalog(gid int, token string, metaPatch, galleryPayload map[str
 		}
 	}
 	rootDir := filepath.Join(s.Root, strconv.Itoa(gid))
-	if filepath.Clean(s.Root) != filepath.Clean(s.DataRoot) {
-		if _, err := os.Lstat(filepath.Join(s.DataRoot, strconv.Itoa(gid)+".zip")); err == nil {
-			return false, errors.New("archive payload already exists without matching shelf ownership")
-		} else if !os.IsNotExist(err) {
-			return false, err
-		}
+	if path, err := s.payloadCollisionLocked(gid); err != nil {
+		return false, err
+	} else if path != "" {
+		return false, errors.New("archive payload already exists without matching shelf ownership")
 	}
 	if s.db == nil {
 		if entries, err := os.ReadDir(rootDir); err == nil && len(entries) != 0 {

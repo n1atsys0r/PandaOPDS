@@ -143,7 +143,9 @@ func TestSQLiteArchiveMetadataCoverActivationResetAndRestart(t *testing.T) {
 		t.Fatalf("reset left payload: %v", err)
 	}
 	var suppressed int
-	if err:=db2.QueryRow(`SELECT COUNT(*) FROM download_suppressions WHERE gid IN (71,72)`).Scan(&suppressed);err!=nil||suppressed!=2{t.Fatalf("reset suppressions=%d err=%v",suppressed,err)}
+	if err := db2.QueryRow(`SELECT COUNT(*) FROM download_suppressions WHERE gid IN (71,72)`).Scan(&suppressed); err != nil || suppressed != 2 {
+		t.Fatalf("reset suppressions=%d err=%v", suppressed, err)
+	}
 	if _, err := os.Stat(filepath.Join(data, "71", stateName)); !os.IsNotExist(err) {
 		t.Fatalf("SQLite mode wrote legacy sidecar: %v", err)
 	}
@@ -212,7 +214,7 @@ func TestSQLiteUpsertAndActivateRollbackMemoryOnDBFailure(t *testing.T) {
 	if gid, token := restarted.ResolveActive(82, "root"); gid != 83 || token != "next" {
 		t.Fatalf("recovered activation=(%d,%s)", gid, token)
 	}
-	if _, err = os.Stat(filepath.Join(s.DataRoot, "82.zip")); !os.IsNotExist(err) {
+	if _, err = os.Stat(filepath.Join(s.DataRoot, "82@root.zip")); !os.IsNotExist(err) {
 		t.Fatalf("recovery left old zip: %v", err)
 	}
 }
@@ -229,12 +231,12 @@ func TestSQLiteDeleteIntentRecoversPartialDeleteAndProtectsReplacement(t *testin
 	nextPath := s.archivePath(92, "next")
 	writeSQLiteZIP(t, nextPath, "next")
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	for _, row := range []struct{ id, path string }{{"doc91", "91.zip"}, {"doc92", "92.zip"}} {
+	for _, row := range []struct{ id, path string }{{"doc91", "91@root.zip"}, {"doc92", "92@next.zip"}} {
 		if _, err := db.Exec(`INSERT INTO documents(id,archive_path,format,status,created_at,updated_at) VALUES(?,?,'zip','available',?,?)`, row.id, row.path, now, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Exec(`CREATE TRIGGER fail_delete_progress BEFORE UPDATE ON archive_delete_payloads WHEN old.archive_path='91.zip' BEGIN SELECT RAISE(ABORT,'injected delete progress'); END`); err != nil {
+	if _, err := db.Exec(`CREATE TRIGGER fail_delete_progress BEFORE UPDATE ON archive_delete_payloads WHEN old.archive_path='91@root.zip' BEGIN SELECT RAISE(ABORT,'injected delete progress'); END`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RemoveWithError(91, "root"); err == nil {
@@ -246,7 +248,7 @@ func TestSQLiteDeleteIntentRecoversPartialDeleteAndProtectsReplacement(t *testin
 	if _, err := s.Upsert(93, "later-version", map[string]any{"root_gid": 91, "root_token": "root", "is_version_update": true, "status": "ready"}); err == nil {
 		t.Fatal("accepted a new path while the fixed deletion intent was pending")
 	}
-	if _, err := os.Stat(filepath.Join(data, "91.zip")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(data, "91@root.zip")); !os.IsNotExist(err) {
 		t.Fatalf("first payload should have been removed: %v", err)
 	}
 	if _, err := os.Stat(nextPath); err != nil {
@@ -356,5 +358,77 @@ func TestSQLiteRemoveRefusesSymlinkedPayloadComponents(t *testing.T) {
 	var intents int
 	if err = s.db.QueryRow(`SELECT COUNT(*) FROM archive_delete_intents WHERE root_gid=111`).Scan(&intents); err != nil || intents != 0 {
 		t.Fatalf("unsafe path created delete intent=%d err=%v", intents, err)
+	}
+}
+
+func TestSQLiteUpsertRejectsUnownedIdentityNamedPayload(t *testing.T) {
+	s, _, data, _ := openSQLiteArchiveTest(t)
+	writeSQLiteZIP(t, filepath.Join(data, "95@root.zip"), "stray")
+	if _, err := s.Upsert(95, "root", map[string]any{"status": "ready"}); err == nil {
+		t.Fatal("accepted a shelf over an existing gid@token payload")
+	}
+	if err := s.CanStart(95, "root"); err == nil {
+		t.Fatal("CanStart ignored an existing gid@token payload")
+	}
+	writeSQLiteZIP(t, filepath.Join(data, "96@other.zip"), "stray")
+	if _, err := s.Upsert(96, "root", map[string]any{"status": "ready"}); err == nil {
+		t.Fatal("accepted a shelf over a payload named for another token")
+	}
+}
+
+func TestSQLiteLegacyPayloadNameStillResolvesAndBackfills(t *testing.T) {
+	s, db, data, _ := openSQLiteArchiveTest(t)
+	if _, err := s.Upsert(97, "root", map[string]any{"status": "ready", "page_count": 1}); err != nil {
+		t.Fatal(err)
+	}
+	target, _, err := s.ArchivePublishPath(97, "root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target != filepath.Join(data, "97@root.zip") {
+		t.Fatalf("publish path=%q", target)
+	}
+	legacy := filepath.Join(data, "97.zip")
+	writeSQLiteZIP(t, legacy, "legacy")
+	// A shelf persisted before the rename has no stored payload path.
+	s.mu.Lock()
+	delete(s.versionStateLocked(s.roots[key(97, "root")], 97, "root"), "archive_path")
+	s.mu.Unlock()
+	if got := s.archivePath(97, "root"); got != legacy {
+		t.Fatalf("legacy payload resolution=%q want %q", got, legacy)
+	}
+	if _, err := s.Upsert(97, "root", map[string]any{"status": "ready", "page_count": 1}); err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := db.QueryRow(`SELECT archive_path FROM archive_versions WHERE publication_id=(SELECT id FROM publications WHERE provider='eh' AND gid=97 AND token='root')`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != "97.zip" {
+		t.Fatalf("backfilled archive_path=%q want the legacy name", stored)
+	}
+}
+
+func TestSQLiteWritePublicationMetadataWithoutShelf(t *testing.T) {
+	s, db, _, _ := openSQLiteArchiveTest(t)
+	if err := s.WritePublicationMetadata(98, "abcdef0123", map[string]any{"gid": 98, "token": "abcdef0123", "title": "Scanned", "title_jpn": "原題", "category": "Manga"}); err != nil {
+		t.Fatal(err)
+	}
+	var title, titleJPN, category string
+	if err := db.QueryRow(`SELECT title,title_jpn,category FROM publications WHERE provider='eh' AND gid=98 AND token='abcdef0123'`).Scan(&title, &titleJPN, &category); err != nil {
+		t.Fatal(err)
+	}
+	if title != "Scanned" || titleJPN != "原題" || category != "Manga" {
+		t.Fatalf("title=%q title_jpn=%q category=%q", title, titleJPN, category)
+	}
+	if state := s.Get(98, "abcdef0123"); state != nil {
+		t.Fatalf("publication metadata created a shelf record: %v", state)
+	}
+	jsonStore, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := jsonStore.WritePublicationMetadata(98, "abcdef0123", map[string]any{"title": "x"}); err == nil {
+		t.Fatal("JSON sidecar store accepted publication metadata")
 	}
 }

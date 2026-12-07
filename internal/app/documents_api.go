@@ -41,6 +41,7 @@ func RegisterDocumentRoutes(mux *http.ServeMux, store *document.Store, builder f
 	mux.HandleFunc("POST /api/documents/{id}/associate", func(w http.ResponseWriter, r *http.Request) { documentAssociate(w, r, store, hooks) })
 	mux.HandleFunc("DELETE /api/documents/{id}", func(w http.ResponseWriter, r *http.Request) { documentDelete(w, r, store) })
 	mux.HandleFunc("DELETE /api/documents/{id}/record", func(w http.ResponseWriter, r *http.Request) { documentPurgeMissing(w, r, store) })
+	mux.HandleFunc("POST /api/documents/purge-missing", func(w http.ResponseWriter, r *http.Request) { documentPurgeMissingAll(w, r, store) })
 	mux.HandleFunc("GET /opds/v2.0/documents/{id}/manifest", func(w http.ResponseWriter, r *http.Request) { documentManifest(w, r, store, builder) })
 	mux.HandleFunc("GET /stream/documents/{id}/page/{page}", func(w http.ResponseWriter, r *http.Request) { documentPage(w, r, store, settings) })
 	mux.HandleFunc("GET /image/documents/{id}/thumb", func(w http.ResponseWriter, r *http.Request) { documentCover(w, r, store) })
@@ -130,6 +131,31 @@ func documentPurgeMissing(w http.ResponseWriter, r *http.Request, store *documen
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// documentPurgeMissingAll clears every missing record in one explicit pass. The
+// acknowledgement mirrors the other destructive bulk endpoints: nothing runs
+// without a body that says so.
+func documentPurgeMissingAll(w http.ResponseWriter, r *http.Request, store *document.Store) {
+	var request struct {
+		Acknowledged bool `json:"acknowledged"`
+	}
+	if r.Body != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&request); err != nil && err != io.EOF {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"detail": "invalid purge request"})
+			return
+		}
+	}
+	if !request.Acknowledged {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"detail": "bulk purge requires acknowledged=true"})
+		return
+	}
+	report, err := store.PurgeMissingAll(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"detail": "could not purge missing document records"})
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
 }
 func decorateDocument(r *http.Request, d document.Document, store *document.Store, hooks DocumentArchiveHooks) map[string]any {
 	progressionURL := documentProgressionURL(d)

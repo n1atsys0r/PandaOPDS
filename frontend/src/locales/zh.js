@@ -169,6 +169,13 @@ export default {
     delete_confirm: "确认删除此归档文件？此操作将从磁盘物理删除文件。",
     purge_record: "清除缺失记录",
     purge_confirm: "确认清除此缺失记录？此操作仅移除数据库索引，不影响阅读进度。",
+    purge_all: "全部清除缺失记录",
+    purge_all_hint: "当前有 {count} 条记录的文件已不在磁盘上。",
+    purge_all_confirm:
+      "确认批量清除缺失记录？只会删除文件确实不存在的条目，文件已恢复或无法校验的条目会保留，阅读进度不受影响。",
+    purge_all_result: "已清除 {cleared} 条缺失记录。",
+    purge_all_result_kept:
+      "已清除 {cleared} 条；{kept} 条因文件已恢复或无法校验而保留，请重新扫描后再试。",
     read: "阅读",
     path: "路径",
     download_jobs: "下载任务",

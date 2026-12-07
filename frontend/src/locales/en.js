@@ -181,6 +181,14 @@ export default {
     purge_record: "Clear missing record",
     purge_confirm:
       "Clear this missing document record? This only removes the database entry and preserves reading progress.",
+    purge_all: "Clear all missing records",
+    purge_all_hint:
+      "{count} records point at files that are no longer on disk.",
+    purge_all_confirm:
+      "Clear all missing records? Only records whose file is still absent are removed; restored or unverifiable records are kept and reading progress is preserved.",
+    purge_all_result: "Cleared {cleared} missing records.",
+    purge_all_result_kept:
+      "Cleared {cleared}; kept {kept} because the file reappeared or could not be verified. Scan again and retry.",
     read: "Read",
     path: "Path",
     download_jobs: "Download tasks",

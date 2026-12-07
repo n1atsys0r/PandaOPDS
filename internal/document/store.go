@@ -42,7 +42,36 @@ var ErrNotFound = errors.New("document not found")
 var ErrInvalidArchive = errors.New("archive contains no supported readable image pages")
 var ErrTransientRead = errors.New("archive could not be read completely; retry reading")
 var ErrAssociationConflict = errors.New("document EH association conflicts with trusted download identity")
+var ErrPayloadPresent = errors.New("document payload exists; scan before purging record")
 var ehGalleryURL = regexp.MustCompile(`(?i)https?://(?:www\.)?(?:e-hentai\.org|exhentai\.org)/g/([0-9]+)/([0-9a-f]+)`)
+var archiveFileNameIdentity = regexp.MustCompile(`(?i)^([0-9]{1,10})@([0-9a-f]{10})\.(?:zip|cbz)$`)
+
+// GalleryRef identifies one EH gallery version for upstream verification.
+type GalleryRef struct {
+	GID   int
+	Token string
+}
+
+// IdentityVerifier confirms that a gallery identity exists upstream. It is
+// optional: without it, identities taken from archive file names are never
+// applied, because a file name is a claim rather than proof.
+type IdentityVerifier interface {
+	VerifyIdentities(ctx context.Context, refs []GalleryRef) (map[GalleryRef]bool, error)
+}
+
+// archiveFilenameClaim reads the EH identity embedded in an archive file name
+// (gid@token.zip). It never opens the payload.
+func archiveFilenameClaim(rel string) (int, string) {
+	match := archiveFileNameIdentity.FindStringSubmatch(filepath.Base(rel))
+	if match == nil {
+		return 0, ""
+	}
+	gid, err := strconv.Atoi(match[1])
+	if err != nil || gid <= 0 {
+		return 0, ""
+	}
+	return gid, strings.ToLower(match[2])
+}
 
 type Store struct {
 	root            string
@@ -52,6 +81,7 @@ type Store struct {
 	zipReaderHook   func(*os.File, int64) (*zip.Reader, error)
 	beforeDelete    func(Document) error
 	rollbackDelete  func(Document) error
+	identityVerify  IdentityVerifier
 }
 
 // newZipReader opens the archive directory through a read-ahead wrapper so
@@ -129,28 +159,29 @@ func validationCauseCode(err error) string {
 func ValidationCauseCode(err error) string { return validationCauseCode(err) }
 
 type Document struct {
-	ID                string     `json:"id"`
-	Title             string     `json:"title"`
-	Path              string     `json:"path"`
-	Format            string     `json:"format"`
-	Status            string     `json:"status"`
-	Size              int64      `json:"size"`
-	MTimeNS           int64      `json:"mtime_ns"`
-	SHA256            string     `json:"-"`
-	PageCount         int        `json:"page_count"`
-	GID               *int       `json:"gid,omitempty"`
-	Token             string     `json:"token,omitempty"`
-	AssociationSource string     `json:"association_source,omitempty"`
-	ProgressionTarget string     `json:"progression_target"`
-	ProgressionGID    int        `json:"progression_gid,omitempty"`
-	ProgressionToken  string     `json:"progression_token,omitempty"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
-	MissingAt         *time.Time `json:"missing_at,omitempty"`
-	Pages             []PageInfo `json:"-"`
-	ClaimGID          int        `json:"-"`
-	ClaimToken        string     `json:"-"`
-	ClaimEvidence     string     `json:"-"`
+	ID                    string     `json:"id"`
+	Title                 string     `json:"title"`
+	Path                  string     `json:"path"`
+	Format                string     `json:"format"`
+	Status                string     `json:"status"`
+	Size                  int64      `json:"size"`
+	MTimeNS               int64      `json:"mtime_ns"`
+	SHA256                string     `json:"-"`
+	PageCount             int        `json:"page_count"`
+	GID                   *int       `json:"gid,omitempty"`
+	Token                 string     `json:"token,omitempty"`
+	AssociationSource     string     `json:"association_source,omitempty"`
+	ProgressionTarget     string     `json:"progression_target"`
+	ProgressionGID        int        `json:"progression_gid,omitempty"`
+	ProgressionToken      string     `json:"progression_token,omitempty"`
+	CreatedAt             time.Time  `json:"created_at"`
+	UpdatedAt             time.Time  `json:"updated_at"`
+	MissingAt             *time.Time `json:"missing_at,omitempty"`
+	Pages                 []PageInfo `json:"-"`
+	ClaimGID              int        `json:"-"`
+	ClaimToken            string     `json:"-"`
+	ClaimEvidence         string     `json:"-"`
+	ClaimConflictEvidence string     `json:"-"`
 }
 
 type PageInfo struct {
@@ -183,6 +214,10 @@ func New(db *storage.DB, root string) (*Store, error) {
 }
 
 func (s *Store) DB() *sql.DB { return s.db }
+
+// SetIdentityVerifier installs the optional upstream check used before a
+// filename-derived identity is linked to a document.
+func (s *Store) SetIdentityVerifier(v IdentityVerifier) { s.identityVerify = v }
 
 func (s *Store) openPayload(rel string) (*os.File, error) {
 	if s.payloadOpenHook != nil {
@@ -234,7 +269,7 @@ func (s *Store) RegisterPublished(ctx context.Context, relativePath string, gid 
 	if err != nil {
 		return Document{}, err
 	}
-	if err = s.upsertCandidate(ctx, d, runID, true); err != nil {
+	if _, err = s.upsertCandidate(ctx, d, runID, true); err != nil {
 		return Document{}, err
 	}
 	rows, err := pathRows(ctx, s.db, rel)
@@ -355,14 +390,17 @@ func (s *Store) scan(ctx context.Context, deep bool) (map[string]any, error) {
 		return tx.Commit()
 	}
 	seen, found := 0, 0
+	var claims []pendingClaim
 	err = s.walk(ctx, func(path, rel string, info os.FileInfo) error {
 		seen++
 		seenPaths[rel] = true
 		if !deep {
 			doc := candidateDocument(rel, info)
-			if e := s.upsertCandidate(ctx, doc, runID, false); e != nil {
+			id, e := s.upsertCandidate(ctx, doc, runID, false)
+			if e != nil {
 				return e
 			}
+			claims = appendPendingClaim(claims, id, doc)
 			var available int
 			if e := s.db.QueryRowContext(ctx, `SELECT CASE WHEN status='available' THEN 1 ELSE 0 END FROM documents WHERE archive_path=? AND size=? AND mtime_ns=? AND status IN ('available','invalid') ORDER BY CASE status WHEN 'available' THEN 0 ELSE 1 END,updated_at DESC LIMIT 1`, rel, info.Size(), info.ModTime().UnixNano()).Scan(&available); e != nil && e != sql.ErrNoRows {
 				return e
@@ -382,9 +420,11 @@ func (s *Store) scan(ctx context.Context, deep bool) (map[string]any, error) {
 			}
 			return nil
 		}
-		if e = s.upsert(ctx, doc, runID); e != nil {
+		id, e := s.upsert(ctx, doc, runID)
+		if e != nil {
 			return e
 		}
+		claims = appendPendingClaim(claims, id, doc)
 		found++
 		return nil
 	})
@@ -392,19 +432,178 @@ func (s *Store) scan(ctx context.Context, deep bool) (map[string]any, error) {
 		_ = finish("failed", err.Error(), seen, found, false)
 		return map[string]any{"run_id": runID, "status": "failed", "files_seen": seen, "documents_found": found}, err
 	}
+	diagnostics, err := s.applyPendingClaims(ctx, claims)
+	if err != nil {
+		_ = finish("failed", err.Error(), seen, found, false)
+		return map[string]any{"run_id": runID, "status": "failed", "files_seen": seen, "documents_found": found}, err
+	}
 	if err = finish("complete", "", seen, found, true); err != nil {
 		return nil, err
 	}
-	return map[string]any{"run_id": runID, "status": "complete", "files_seen": seen, "documents_found": found}, nil
+	return map[string]any{"run_id": runID, "status": "complete", "files_seen": seen, "documents_found": found, "identity_diagnostics": diagnostics}, nil
+}
+
+// pendingClaim carries an identity discovered during a walk. Filename claims
+// are applied only after the whole walk, so they can be verified in batches and
+// never turn a shallow scan into a ZIP reader.
+type pendingClaim struct {
+	id       string
+	gid      int
+	token    string
+	evidence string
+	conflict string
+}
+
+func appendPendingClaim(claims []pendingClaim, id string, d Document) []pendingClaim {
+	if d.ClaimGID <= 0 || d.ClaimToken == "" {
+		return claims
+	}
+	return append(claims, pendingClaim{id: id, gid: d.ClaimGID, token: d.ClaimToken, evidence: d.ClaimEvidence, conflict: d.ClaimConflictEvidence})
+}
+
+// identityVerifyBatch matches the upstream gdata limit per request.
+const identityVerifyBatch = 25
+
+// applyPendingClaims links documents to EH publications after a complete walk.
+// Identities taken from archive file names are confirmed upstream first: the
+// file name is a claim, and linking an unconfirmed identity would fabricate
+// metadata for a gallery that does not exist.
+func (s *Store) applyPendingClaims(ctx context.Context, claims []pendingClaim) (map[string]int, error) {
+	diagnostics := map[string]int{"verified": 0, "rejected": 0, "unverified": 0}
+	claims, err := s.unlinkedClaims(ctx, claims)
+	if err != nil {
+		return diagnostics, err
+	}
+	byRef := map[GalleryRef][]pendingClaim{}
+	var refs []GalleryRef
+	for _, claim := range claims {
+		if claim.evidence != "archive_filename" {
+			if err := s.applyArchiveClaim(ctx, claim.id, Document{ClaimGID: claim.gid, ClaimToken: claim.token, ClaimEvidence: claim.evidence, ClaimConflictEvidence: claim.conflict}); err != nil {
+				return diagnostics, err
+			}
+			continue
+		}
+		ref := GalleryRef{GID: claim.gid, Token: claim.token}
+		if _, ok := byRef[ref]; !ok {
+			refs = append(refs, ref)
+		}
+		byRef[ref] = append(byRef[ref], claim)
+	}
+	if len(refs) == 0 {
+		return diagnostics, nil
+	}
+	if s.identityVerify == nil {
+		for _, ref := range refs {
+			diagnostics["unverified"] += len(byRef[ref])
+		}
+		return diagnostics, nil
+	}
+	accepted := map[GalleryRef]bool{}
+	attempted := map[GalleryRef]bool{}
+	for start := 0; start < len(refs); start += identityVerifyBatch {
+		end := start + identityVerifyBatch
+		if end > len(refs) {
+			end = len(refs)
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		batch := refs[start:end]
+		result, err := s.identityVerify.VerifyIdentities(ctx, batch)
+		for _, ref := range batch {
+			if result[ref] {
+				accepted[ref] = true
+			}
+		}
+		if err != nil {
+			// Upstream failed part-way: keep confirmed identities, leave the
+			// rest unlinked instead of retrying inside the scan.
+			break
+		}
+		for _, ref := range batch {
+			attempted[ref] = true
+		}
+	}
+	for _, ref := range refs {
+		group := byRef[ref]
+		if !accepted[ref] {
+			if attempted[ref] {
+				diagnostics["rejected"] += len(group)
+			} else {
+				diagnostics["unverified"] += len(group)
+			}
+			continue
+		}
+		for _, claim := range group {
+			if err := s.applyArchiveClaim(ctx, claim.id, Document{ClaimGID: ref.GID, ClaimToken: ref.Token, ClaimEvidence: "archive_filename", ClaimConflictEvidence: claim.conflict}); err != nil {
+				return diagnostics, err
+			}
+			diagnostics["verified"]++
+		}
+	}
+	return diagnostics, nil
+}
+
+// unlinkedClaims drops claims whose document already carries an identity. A
+// linked document must not be re-verified on every scan, otherwise a full
+// archive directory would hit the upstream API again on each run.
+func (s *Store) unlinkedClaims(ctx context.Context, claims []pendingClaim) ([]pendingClaim, error) {
+	if len(claims) == 0 {
+		return claims, nil
+	}
+	linked := map[string]bool{}
+	const chunk = 400
+	for start := 0; start < len(claims); start += chunk {
+		end := start + chunk
+		if end > len(claims) {
+			end = len(claims)
+		}
+		batch := claims[start:end]
+		placeholders := make([]string, 0, len(batch))
+		args := make([]any, 0, len(batch))
+		for _, claim := range batch {
+			placeholders = append(placeholders, "?")
+			args = append(args, claim.id)
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT id FROM documents WHERE id IN (`+strings.Join(placeholders, ",")+`) AND (publication_id IS NOT NULL OR association_source IS NOT NULL)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			linked[id] = true
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+	}
+	out := make([]pendingClaim, 0, len(claims))
+	for _, claim := range claims {
+		if !linked[claim.id] {
+			out = append(out, claim)
+		}
+	}
+	return out, nil
 }
 
 func candidateDocument(rel string, info os.FileInfo) Document {
-	return Document{
+	d := Document{
 		Title: titleFrom(rel), Path: rel,
 		Format: strings.TrimPrefix(strings.ToLower(filepath.Ext(rel)), "."),
 		Status: "available", Size: info.Size(), MTimeNS: info.ModTime().UnixNano(),
 		PageCount: 0,
 	}
+	if gid, token := archiveFilenameClaim(rel); gid > 0 {
+		d.ClaimGID, d.ClaimToken = gid, token
+		d.ClaimEvidence, d.ClaimConflictEvidence = "archive_filename", "archive_filename_conflict"
+	}
+	return d
 }
 
 type pathRow struct {
@@ -538,45 +737,50 @@ func choosePathRow(rows []pathRow) (pathRow, bool, bool) {
 
 // upsertCandidate records only path and stat metadata. It never opens the ZIP.
 // The archive-relative path is the document identity; stat changes only
-// invalidate the optional hash and page index.
-func (s *Store) upsertCandidate(ctx context.Context, d Document, runID string, _ bool) error {
+// invalidate the optional hash and page index. A trusted caller (a completed
+// download) owns its identity, so filename claims are ignored for it.
+func (s *Store) upsertCandidate(ctx context.Context, d Document, runID string, _ bool) (string, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback()
 	rows, err := pathRows(ctx, tx, d.Path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	chosen, found, _ := choosePathRow(rows)
+	id := chosen.id
 	if !found {
-		id, e := randomID()
-		if e != nil {
-			return e
+		id, err = randomID()
+		if err != nil {
+			return "", err
 		}
 		if _, err = tx.ExecContext(ctx, `INSERT INTO documents(id,archive_path,format,size,mtime_ns,status,content_sha256,title,page_count,scan_run_id,created_at,updated_at) VALUES(?,?,?,?,?,'available','',?,0,?,?,?)`, id, d.Path, d.Format, d.Size, d.MTimeNS, d.Title, runID, now, now); err != nil {
-			return err
+			return "", err
 		}
 	} else {
 		if _, err = tx.ExecContext(ctx, `UPDATE documents SET status='missing',missing_at=COALESCE(missing_at,?),updated_at=? WHERE archive_path=? AND status='available' AND id<>?`, now, now, d.Path, chosen.id); err != nil {
-			return err
+			return "", err
 		}
 		changed := chosen.size != d.Size || chosen.mtime != d.MTimeNS
 		resetIndex := changed || chosen.status == "invalid"
 		nextStatus := "available"
 		_, err = tx.ExecContext(ctx, `UPDATE documents SET format=?,size=?,mtime_ns=?,status=?,content_sha256=CASE WHEN size<>? OR mtime_ns<>? OR status='invalid' THEN '' ELSE content_sha256 END,title=?,page_count=CASE WHEN size<>? OR mtime_ns<>? OR status='invalid' THEN 0 ELSE page_count END,scan_run_id=?,missing_at=NULL,updated_at=CASE WHEN size<>? OR mtime_ns<>? OR status<>? THEN ? ELSE updated_at END WHERE id=?`, d.Format, d.Size, d.MTimeNS, nextStatus, d.Size, d.MTimeNS, d.Title, d.Size, d.MTimeNS, runID, d.Size, d.MTimeNS, nextStatus, now, chosen.id)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if resetIndex {
 			if _, err = tx.ExecContext(ctx, `DELETE FROM document_pages WHERE document_id=?`, chosen.id); err != nil {
-				return err
+				return "", err
 			}
 		}
 	}
-	return tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
 func (s *Store) walk(ctx context.Context, visit func(string, string, os.FileInfo) error) error {
@@ -668,13 +872,23 @@ func (s *Store) inspect(ctx context.Context, path, rel string, before os.FileInf
 		return Document{}, false, nil
 	}
 	now := time.Now().UTC()
-	claimGID, claimToken := archiveIdentity(ctx, zw)
-	return Document{Title: titleFrom(rel), Path: rel, Format: strings.TrimPrefix(strings.ToLower(filepath.Ext(rel)), "."), Status: "available", Size: st.Size(), MTimeNS: st.ModTime().UnixNano(), SHA256: hex.EncodeToString(h.Sum(nil)), PageCount: len(pages), Pages: pages, ClaimGID: claimGID, ClaimToken: claimToken, ClaimEvidence: func() string {
-		if claimGID > 0 {
-			return "archive_metadata_url"
+	claimGID, claimToken := archiveFilenameClaim(rel)
+	claimEvidence, claimConflict := "", ""
+	if claimGID > 0 {
+		claimEvidence, claimConflict = "archive_filename", "archive_filename_conflict"
+	}
+	if urlGID, urlToken := archiveIdentity(ctx, zw); urlGID > 0 {
+		switch {
+		case claimGID == 0:
+			claimGID, claimToken, claimEvidence, claimConflict = urlGID, urlToken, "archive_metadata_url", "archive_metadata_conflict"
+		case claimGID == urlGID && claimToken == urlToken:
+			// Both sources agree; the file name stays the recorded evidence.
+		default:
+			// A conflicting declaration is not proof of either identity.
+			claimGID, claimToken, claimEvidence, claimConflict = 0, "", "", ""
 		}
-		return ""
-	}(), CreatedAt: now, UpdatedAt: now}, true, nil
+	}
+	return Document{Title: titleFrom(rel), Path: rel, Format: strings.TrimPrefix(strings.ToLower(filepath.Ext(rel)), "."), Status: "available", Size: st.Size(), MTimeNS: st.ModTime().UnixNano(), SHA256: hex.EncodeToString(h.Sum(nil)), PageCount: len(pages), Pages: pages, ClaimGID: claimGID, ClaimToken: claimToken, ClaimEvidence: claimEvidence, ClaimConflictEvidence: claimConflict, CreatedAt: now, UpdatedAt: now}, true, nil
 }
 
 func archiveIdentity(ctx context.Context, zr *zip.Reader) (int, string) {
@@ -716,15 +930,15 @@ func archiveIdentity(ctx context.Context, zr *zip.Reader) (int, string) {
 	return gid, token
 }
 
-func (s *Store) upsert(ctx context.Context, d Document, runID string) error {
+func (s *Store) upsert(ctx context.Context, d Document, runID string) (string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback()
 	rows, err := pathRows(ctx, tx, d.Path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	chosen, found, _ := choosePathRow(rows)
 	id := chosen.id
@@ -733,30 +947,30 @@ func (s *Store) upsert(ctx context.Context, d Document, runID string) error {
 	if !found {
 		id, err = randomID()
 		if err != nil {
-			return err
+			return "", err
 		}
 		if _, err = tx.ExecContext(ctx, `INSERT INTO documents(id,archive_path,format,size,mtime_ns,status,content_sha256,title,page_count,scan_run_id,created_at,updated_at) VALUES(?,?,?,?,?,'available',?,?,?,?,?,?)`, id, d.Path, d.Format, d.Size, d.MTimeNS, d.SHA256, d.Title, d.PageCount, runID, createdAt, updatedAt); err != nil {
-			return err
+			return "", err
 		}
 	} else {
 		if _, err = tx.ExecContext(ctx, `UPDATE documents SET status='missing',missing_at=COALESCE(missing_at,?),updated_at=? WHERE archive_path=? AND status='available' AND id<>?`, updatedAt, updatedAt, d.Path, id); err != nil {
-			return err
+			return "", err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE documents SET format=?,size=?,mtime_ns=?,status='available',content_sha256=?,title=?,page_count=?,scan_run_id=?,missing_at=NULL,updated_at=CASE WHEN size<>? OR mtime_ns<>? OR COALESCE(content_sha256,'')<>? OR status<>'available' THEN ? ELSE updated_at END WHERE id=?`, d.Format, d.Size, d.MTimeNS, d.SHA256, d.Title, d.PageCount, runID, d.Size, d.MTimeNS, d.SHA256, updatedAt, id)
 		if err != nil {
-			return err
+			return "", err
 		}
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM document_pages WHERE document_id=?`, id); err != nil {
-		return err
+		return "", err
 	}
 	if err = insertPageIndex(ctx, tx, id, d.Pages); err != nil {
-		return err
+		return "", err
 	}
 	if err = tx.Commit(); err != nil {
-		return err
+		return "", err
 	}
-	return s.applyArchiveClaim(ctx, id, d)
+	return id, nil
 }
 
 func insertPageIndex(ctx context.Context, tx *sql.Tx, id string, pages []PageInfo) error {
@@ -790,7 +1004,11 @@ func (s *Store) applyArchiveClaim(ctx context.Context, id string, d Document) er
 		return e
 	}
 	if occupied != 0 {
-		_, e = tx.ExecContext(ctx, `UPDATE documents SET association_source='manual',association_evidence='archive_metadata_conflict' WHERE id=? AND publication_id IS NULL AND association_source IS NULL`, id)
+		conflictEvidence := d.ClaimConflictEvidence
+		if conflictEvidence == "" {
+			conflictEvidence = "archive_metadata_conflict"
+		}
+		_, e = tx.ExecContext(ctx, `UPDATE documents SET association_source='manual',association_evidence=? WHERE id=? AND publication_id IS NULL AND association_source IS NULL`, conflictEvidence, id)
 		if e != nil {
 			return e
 		}
@@ -1790,6 +2008,25 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	return s.deleteDocumentRecord(ctx, id, "")
 }
 
+// PurgeMissingReport summarises one bulk purge of missing document records.
+// Restored records are kept because their payload reappeared on disk.
+type PurgeMissingReport struct {
+	Scanned  int            `json:"scanned"`
+	Cleared  int            `json:"cleared"`
+	Restored int            `json:"restored"`
+	Failed   int            `json:"failed"`
+	Failures []PurgeFailure `json:"failures,omitempty"`
+}
+
+// PurgeFailure names one record a bulk purge deliberately left in place.
+type PurgeFailure struct {
+	ID     string `json:"id"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+const maxPurgeFailures = 50
+
 // PurgeMissing removes only stale document metadata after verifying the payload
 // is still absent. Progression history and shared publication data are retained.
 func (s *Store) PurgeMissing(ctx context.Context, id string) error {
@@ -1800,20 +2037,102 @@ func (s *Store) PurgeMissing(ctx context.Context, id string) error {
 	if d.Status != "missing" {
 		return ErrNotFound
 	}
-	root, openErr := openArchiveRoot(s.root)
-	if openErr != nil {
-		return openErr
+	root, err := openArchiveRoot(s.root)
+	if err != nil {
+		return err
 	}
 	defer root.Close()
-	f, openErr := openRootFile(root, d.Path)
-	if openErr == nil {
-		_ = f.Close()
-		return errors.New("document payload exists; scan before purging record")
-	}
-	if !errors.Is(openErr, os.ErrNotExist) {
-		return openErr
+	if err = payloadAbsent(root, d.Path); err != nil {
+		return err
 	}
 	return s.deleteDocumentRecord(ctx, id, "missing")
+}
+
+// PurgeMissingAll clears every record currently marked missing. Each payload is
+// re-verified first, so a file that came back keeps its record and is reported
+// as restored; an unreadable payload is reported instead of being dropped.
+// Progression history and shared publication data are retained as in
+// PurgeMissing. The archive root is opened once for the whole run.
+func (s *Store) PurgeMissingAll(ctx context.Context) (PurgeMissingReport, error) {
+	report := PurgeMissingReport{}
+	rows, err := s.db.QueryContext(ctx, `SELECT id,archive_path FROM documents WHERE status='missing' ORDER BY created_at,id`)
+	if err != nil {
+		return report, err
+	}
+	type stale struct{ id, path string }
+	candidates := []stale{}
+	for rows.Next() {
+		var x stale
+		if err = rows.Scan(&x.id, &x.path); err != nil {
+			rows.Close()
+			return report, err
+		}
+		candidates = append(candidates, x)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return report, err
+	}
+	rows.Close()
+	report.Scanned = len(candidates)
+	if len(candidates) == 0 {
+		return report, nil
+	}
+	root, err := openArchiveRoot(s.root)
+	if err != nil {
+		return report, err
+	}
+	defer root.Close()
+	for _, x := range candidates {
+		if err = ctx.Err(); err != nil {
+			return report, err
+		}
+		err = payloadAbsent(root, x.path)
+		if err == nil {
+			if err = s.deleteDocumentRecord(ctx, x.id, "missing"); err == nil {
+				report.Cleared++
+				continue
+			}
+		}
+		if errors.Is(err, ErrPayloadPresent) || errors.Is(err, ErrNotFound) {
+			// The payload reappeared or the record changed state after listing.
+			report.Restored++
+		} else {
+			report.Failed++
+		}
+		if len(report.Failures) < maxPurgeFailures {
+			report.Failures = append(report.Failures, PurgeFailure{ID: x.id, Path: x.path, Reason: purgeFailureReason(err)})
+		}
+	}
+	return report, nil
+}
+
+func purgeFailureReason(err error) string {
+	switch {
+	case errors.Is(err, ErrPayloadPresent):
+		return "payload_exists"
+	case errors.Is(err, ErrNotFound):
+		return "record_changed"
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return "canceled"
+	default:
+		return "io_error"
+	}
+}
+
+// payloadAbsent reports whether the archive file behind a record is gone. It
+// returns ErrPayloadPresent when the payload reappeared and propagates other
+// I/O errors so a flaky mount never turns into a silent record purge.
+func payloadAbsent(root *os.Root, rel string) error {
+	f, err := openRootFile(root, rel)
+	if err == nil {
+		_ = f.Close()
+		return ErrPayloadPresent
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func (s *Store) deleteDocumentRecord(ctx context.Context, id string, expectedStatus string) error {

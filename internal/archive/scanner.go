@@ -209,29 +209,48 @@ func candidatePayloadAvailable(dataRoot string, candidate importedRoot) bool {
 		activeGID, activeToken = rootGID, rootToken
 	}
 	version := versionRecords(meta)[key(activeGID, activeToken)]
-	var zipPath string
+	var candidates []string
+	if stored := toString(version["archive_path"]); stored != "" {
+		path := stored
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dataRoot, filepath.FromSlash(stored))
+		}
+		candidates = append(candidates, path)
+	}
 	switch {
 	case toString(meta["payload_layout"]) == "flat-gid":
-		zipPath = filepath.Join(dataRoot, strconv.Itoa(activeGID)+".zip")
+		candidates = append(candidates,
+			filepath.Join(dataRoot, archiveFileName(activeGID, activeToken)),
+			filepath.Join(dataRoot, strconv.Itoa(activeGID)+".zip"))
 	case toString(meta["layout"]) == "flat" && (activeGID == rootGID || toString(version["storage_dir"]) == "."):
-		zipPath = filepath.Join(dataRoot, candidate.relDir, strconv.Itoa(activeGID)+".zip")
+		candidates = append(candidates,
+			filepath.Join(dataRoot, candidate.relDir, archiveFileName(activeGID, activeToken)),
+			filepath.Join(dataRoot, candidate.relDir, strconv.Itoa(activeGID)+".zip"))
 	case toString(version["storage_dir"]) != "" && toString(version["storage_dir"]) != ".":
-		zipPath = filepath.Join(dataRoot, toString(version["storage_dir"]), zipName)
+		candidates = append(candidates, filepath.Join(dataRoot, toString(version["storage_dir"]), zipName))
 	case toString(meta["layout"]) == "flat":
-		zipPath = filepath.Join(dataRoot, candidate.relDir, strconv.Itoa(activeGID)+".zip")
+		candidates = append(candidates,
+			filepath.Join(dataRoot, candidate.relDir, archiveFileName(activeGID, activeToken)),
+			filepath.Join(dataRoot, candidate.relDir, strconv.Itoa(activeGID)+".zip"))
 	default:
-		zipPath = filepath.Join(dataRoot, candidate.relDir, zipName)
+		candidates = append(candidates, filepath.Join(dataRoot, candidate.relDir, zipName))
 	}
-	st, err := os.Stat(zipPath)
-	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
-		return false
+	for _, zipPath := range candidates {
+		st, err := os.Stat(zipPath)
+		if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
+			continue
+		}
+		zr, err := zip.OpenReader(zipPath)
+		if err != nil {
+			continue
+		}
+		pages := len(zr.File)
+		_ = zr.Close()
+		if pages > 0 {
+			return true
+		}
 	}
-	zr, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return false
-	}
-	defer zr.Close()
-	return len(zr.File) > 0
+	return false
 }
 
 func (s *Store) addImportedRootLocked(staged *rootRecord, relDir string) bool {

@@ -168,6 +168,7 @@ func New(settings config.Settings, logger *log.Logger) (*Server, error) {
 		return nil, fmt.Errorf("open archive store: %w", err)
 	}
 	s.Store = store
+	documents.SetIdentityVerifier(&documentIdentityVerifier{service: service, store: store, logger: logger})
 	progressStore, err := progression.OpenDB(database, filepath.Join(settings.ArchiveStateDir, "opds-progression.db"))
 	if err != nil {
 		store.Close()

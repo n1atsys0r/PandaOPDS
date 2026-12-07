@@ -520,6 +520,62 @@ func TestPurgeMissingRecordDoesNotDeletePayloadOrSharedPublication(t *testing.T)
 	}
 }
 
+func TestPurgeMissingAllClearsStaleRecordsAndKeepsRestoredPayloads(t *testing.T) {
+	s, root := newTestStore(t)
+	for _, name := range []string{"a.zip", "b.zip", "c.zip"} {
+		writeArchive(t, filepath.Join(root, name), map[string][]byte{"1.png": onePixelPNG})
+	}
+	if _, err := s.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.zip", "b.zip"} {
+		if err := os.Remove(filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	stale, total, err := s.List(context.Background(), 1, 50, "missing", "")
+	if err != nil || total != 2 {
+		t.Fatalf("missing total=%d err=%v", total, err)
+	}
+	ids := map[string]string{}
+	for _, d := range stale {
+		ids[d.Path] = d.ID
+	}
+	if len(ids) != 2 {
+		t.Fatalf("missing rows=%+v", stale)
+	}
+	// b.zip comes back after the scan; its record must survive the bulk purge.
+	writeArchive(t, filepath.Join(root, "b.zip"), map[string][]byte{"1.png": onePixelPNG})
+	report, err := s.PurgeMissingAll(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Scanned != 2 || report.Cleared != 1 || report.Restored != 1 || report.Failed != 0 {
+		t.Fatalf("report=%+v", report)
+	}
+	if len(report.Failures) != 1 || report.Failures[0].ID != ids["b.zip"] || report.Failures[0].Reason != "payload_exists" || report.Failures[0].Path != "b.zip" {
+		t.Fatalf("failures=%+v", report.Failures)
+	}
+	if _, err := s.ListByID(context.Background(), ids["a.zip"]); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cleared record still present: err=%v", err)
+	}
+	kept, err := s.ListByID(context.Background(), ids["b.zip"])
+	if err != nil || kept.Status != "missing" || kept.MissingAt == nil {
+		t.Fatalf("restored record=%+v err=%v", kept, err)
+	}
+	// Repeating the purge is safe: the restored record is reported, never dropped.
+	again, err := s.PurgeMissingAll(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Scanned != 1 || again.Cleared != 0 || again.Restored != 1 || again.Failed != 0 {
+		t.Fatalf("second report=%+v", again)
+	}
+}
+
 func TestPurgeMissingRefusesRestoredPayload(t *testing.T) {
 	s, root := newTestStore(t)
 	path := filepath.Join(root, "restored.zip")
@@ -1190,5 +1246,254 @@ func TestNaturalLessOrdersPageNamesNaturally(t *testing.T) {
 	}
 	if naturalLess("1.png", "1.png") {
 		t.Fatal("identical names must not compare as less")
+	}
+}
+
+type fakeIdentityVerifier struct {
+	accepted map[GalleryRef]bool
+	err      error
+	calls    [][]GalleryRef
+}
+
+func (f *fakeIdentityVerifier) VerifyIdentities(_ context.Context, refs []GalleryRef) (map[GalleryRef]bool, error) {
+	f.calls = append(f.calls, append([]GalleryRef(nil), refs...))
+	out := map[GalleryRef]bool{}
+	if f.err != nil {
+		return out, f.err
+	}
+	for _, ref := range refs {
+		if f.accepted[ref] {
+			out[ref] = true
+		}
+	}
+	return out, nil
+}
+
+func mustIdentityDiagnostics(t *testing.T, report map[string]any) map[string]int {
+	t.Helper()
+	diagnostics, ok := report["identity_diagnostics"].(map[string]int)
+	if !ok {
+		t.Fatalf("scan report has no identity diagnostics: %v", report)
+	}
+	return diagnostics
+}
+
+func mustAssociationEvidence(t *testing.T, s *Store, id string) (string, string) {
+	t.Helper()
+	var source, evidence sql.NullString
+	if err := s.db.QueryRow(`SELECT association_source,association_evidence FROM documents WHERE id=?`, id).Scan(&source, &evidence); err != nil {
+		t.Fatal(err)
+	}
+	return source.String, evidence.String
+}
+
+func TestScanConfirmsFilenameIdentityBeforeLinking(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "456@abcdef0123.zip"), map[string][]byte{"1.png": onePixelPNG})
+	opened := 0
+	s.payloadOpenHook = func(string) { opened++ }
+	verifier := &fakeIdentityVerifier{accepted: map[GalleryRef]bool{{GID: 456, Token: "abcdef0123"}: true}}
+	s.SetIdentityVerifier(verifier)
+	report, err := s.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened != 0 {
+		t.Fatalf("ordinary scan opened %d payloads", opened)
+	}
+	if diagnostics := mustIdentityDiagnostics(t, report); diagnostics["verified"] != 1 || diagnostics["rejected"] != 0 || diagnostics["unverified"] != 0 {
+		t.Fatalf("identity diagnostics=%v", diagnostics)
+	}
+	items, _, err := s.List(context.Background(), 1, 10, "available", "")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("items=%d err=%v", len(items), err)
+	}
+	if items[0].GID == nil || *items[0].GID != 456 || items[0].Token != "abcdef0123" || items[0].AssociationSource != "archive_metadata" {
+		t.Fatalf("association=%+v", items[0])
+	}
+	if source, evidence := mustAssociationEvidence(t, s, items[0].ID); source != "archive_metadata" || evidence != "archive_filename" {
+		t.Fatalf("source=%q evidence=%q", source, evidence)
+	}
+}
+
+func TestScanLeavesUnconfirmedFilenameIdentityUnlinked(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "457@deadbeef01.zip"), map[string][]byte{"1.png": onePixelPNG})
+	s.SetIdentityVerifier(&fakeIdentityVerifier{})
+	report, err := s.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diagnostics := mustIdentityDiagnostics(t, report); diagnostics["rejected"] != 1 || diagnostics["verified"] != 0 {
+		t.Fatalf("identity diagnostics=%v", diagnostics)
+	}
+	items, _, err := s.List(context.Background(), 1, 10, "available", "")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("items=%d err=%v", len(items), err)
+	}
+	if items[0].GID != nil || items[0].AssociationSource != "" {
+		t.Fatalf("rejected identity was linked: %+v", items[0])
+	}
+}
+
+func TestScanTreatsVerifierFailureAsUnverified(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "458@abcdef0123.zip"), map[string][]byte{"1.png": onePixelPNG})
+	s.SetIdentityVerifier(&fakeIdentityVerifier{err: errors.New("upstream unavailable")})
+	report, err := s.Scan(context.Background())
+	if err != nil {
+		t.Fatalf("scan should survive an upstream failure: %v", err)
+	}
+	if diagnostics := mustIdentityDiagnostics(t, report); diagnostics["unverified"] != 1 || diagnostics["rejected"] != 0 {
+		t.Fatalf("identity diagnostics=%v", diagnostics)
+	}
+	items, _, err := s.List(context.Background(), 1, 10, "available", "")
+	if err != nil || len(items) != 1 || items[0].GID != nil {
+		t.Fatalf("items=%+v err=%v", items, err)
+	}
+}
+
+func TestScanWithoutVerifierKeepsFilenameIdentityUnlinked(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "459@abcdef0123.zip"), map[string][]byte{"1.png": onePixelPNG})
+	report, err := s.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diagnostics := mustIdentityDiagnostics(t, report); diagnostics["unverified"] != 1 {
+		t.Fatalf("identity diagnostics=%v", diagnostics)
+	}
+	items, _, err := s.List(context.Background(), 1, 10, "available", "")
+	if err != nil || len(items) != 1 || items[0].GID != nil {
+		t.Fatalf("items=%+v err=%v", items, err)
+	}
+}
+
+func TestScanLinksSameGIDDifferentTokensIndependently(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "460@aaaaaaaaaa.zip"), map[string][]byte{"1.png": onePixelPNG})
+	writeArchive(t, filepath.Join(root, "460@bbbbbbbbbb.zip"), map[string][]byte{"1.png": onePixelPNG})
+	s.SetIdentityVerifier(&fakeIdentityVerifier{accepted: map[GalleryRef]bool{
+		{GID: 460, Token: "aaaaaaaaaa"}: true,
+		{GID: 460, Token: "bbbbbbbbbb"}: true,
+	}})
+	report, err := s.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diagnostics := mustIdentityDiagnostics(t, report); diagnostics["verified"] != 2 {
+		t.Fatalf("identity diagnostics=%v", diagnostics)
+	}
+	items, _, err := s.List(context.Background(), 1, 10, "available", "")
+	if err != nil || len(items) != 2 {
+		t.Fatalf("items=%d err=%v", len(items), err)
+	}
+	tokens := map[string]bool{}
+	for _, item := range items {
+		if item.GID == nil || *item.GID != 460 {
+			t.Fatalf("unexpected association: %+v", item)
+		}
+		tokens[item.Token] = true
+	}
+	if !tokens["aaaaaaaaaa"] || !tokens["bbbbbbbbbb"] {
+		t.Fatalf("tokens=%v", tokens)
+	}
+}
+
+func TestScanDeepDropsConflictingFilenameAndEmbeddedIdentity(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "461@abcdef0123.zip"), map[string][]byte{
+		"1.png":         onePixelPNG,
+		"ComicInfo.xml": []byte(`<ComicInfo><Web>https://e-hentai.org/g/789/0123456789/</Web></ComicInfo>`),
+	})
+	verifier := &fakeIdentityVerifier{accepted: map[GalleryRef]bool{
+		{GID: 461, Token: "abcdef0123"}: true,
+		{GID: 789, Token: "0123456789"}: true,
+	}}
+	s.SetIdentityVerifier(verifier)
+	if _, err := s.ScanDeep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(verifier.calls) != 0 {
+		t.Fatalf("conflicting identities were still verified: %v", verifier.calls)
+	}
+	items, _, err := s.List(context.Background(), 1, 10, "available", "")
+	if err != nil || len(items) != 1 || items[0].GID != nil {
+		t.Fatalf("items=%+v err=%v", items, err)
+	}
+}
+
+func TestScanDeepUsesFilenameEvidenceWhenIdentityAgrees(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "462@abcdef0123.zip"), map[string][]byte{
+		"1.png":         onePixelPNG,
+		"ComicInfo.xml": []byte(`<ComicInfo><Web>https://e-hentai.org/g/462/abcdef0123/</Web></ComicInfo>`),
+	})
+	s.SetIdentityVerifier(&fakeIdentityVerifier{accepted: map[GalleryRef]bool{{GID: 462, Token: "abcdef0123"}: true}})
+	report, err := s.ScanDeep(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diagnostics := mustIdentityDiagnostics(t, report); diagnostics["verified"] != 1 {
+		t.Fatalf("identity diagnostics=%v", diagnostics)
+	}
+	items, _, err := s.List(context.Background(), 1, 10, "available", "")
+	if err != nil || len(items) != 1 || items[0].GID == nil || *items[0].GID != 462 {
+		t.Fatalf("items=%+v err=%v", items, err)
+	}
+	if source, evidence := mustAssociationEvidence(t, s, items[0].ID); source != "archive_metadata" || evidence != "archive_filename" {
+		t.Fatalf("source=%q evidence=%q", source, evidence)
+	}
+}
+
+func TestScanVerifiesFilenameIdentitiesInBatches(t *testing.T) {
+	s, root := newTestStore(t)
+	accepted := map[GalleryRef]bool{}
+	for i := 0; i < 30; i++ {
+		gid := 500 + i
+		token := fmt.Sprintf("%010d", gid)
+		writeArchive(t, filepath.Join(root, fmt.Sprintf("%d@%s.zip", gid, token)), map[string][]byte{"1.png": onePixelPNG})
+		accepted[GalleryRef{GID: gid, Token: token}] = true
+	}
+	verifier := &fakeIdentityVerifier{accepted: accepted}
+	s.SetIdentityVerifier(verifier)
+	report, err := s.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(verifier.calls) != 2 || len(verifier.calls[0]) != 25 || len(verifier.calls[1]) != 5 {
+		t.Fatalf("verification batches=%d sizes=%v", len(verifier.calls), verifier.calls)
+	}
+	if diagnostics := mustIdentityDiagnostics(t, report); diagnostics["verified"] != 30 {
+		t.Fatalf("identity diagnostics=%v", diagnostics)
+	}
+}
+
+func TestScanDoesNotReverifyLinkedFilenameIdentity(t *testing.T) {
+	s, root := newTestStore(t)
+	writeArchive(t, filepath.Join(root, "470@abcdef0123.zip"), map[string][]byte{"1.png": onePixelPNG})
+	verifier := &fakeIdentityVerifier{accepted: map[GalleryRef]bool{{GID: 470, Token: "abcdef0123"}: true}}
+	s.SetIdentityVerifier(verifier)
+	if _, err := s.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(verifier.calls) != 1 {
+		t.Fatalf("verification calls=%d want 1", len(verifier.calls))
+	}
+	report, err := s.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(verifier.calls) != 1 {
+		t.Fatalf("rescan re-verified a linked document: calls=%d", len(verifier.calls))
+	}
+	if diagnostics := mustIdentityDiagnostics(t, report); diagnostics["verified"] != 0 || diagnostics["rejected"] != 0 || diagnostics["unverified"] != 0 {
+		t.Fatalf("rescan diagnostics=%v", diagnostics)
+	}
+	if _, err := s.ScanDeep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(verifier.calls) != 1 {
+		t.Fatalf("deep rescan re-verified a linked document: calls=%d", len(verifier.calls))
 	}
 }

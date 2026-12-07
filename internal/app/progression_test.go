@@ -212,7 +212,15 @@ func TestArchiveEndpoints(t *testing.T) {
 		if _, err := store.Upsert(gid, token, map[string]any{"status": "ready", "title": fmt.Sprintf("Archive %d", gid), "page_count": 10, "quality": "org"}); err != nil {
 			t.Fatal(err)
 		}
-		writeTestArchiveZIP(t, filepath.Join(archiveDir, fmt.Sprintf("%d.zip", gid)))
+		payload, _, err := store.ArchivePublishPath(gid, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeTestArchiveZIP(t, payload)
+		rel, err := filepath.Rel(archiveDir, payload)
+		if err != nil {
+			t.Fatal(err)
+		}
 		cat := "Manga"
 		if gid == 1002 {
 			cat = "Doujinshi"
@@ -228,7 +236,7 @@ func TestArchiveEndpoints(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Documents.RegisterPublished(t.Context(), fmt.Sprintf("%d.zip", gid), gid, token, "download_job"); err != nil {
+		if _, err := s.Documents.RegisterPublished(t.Context(), filepath.ToSlash(rel), gid, token, "download_job"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Database.Exec(`UPDATE publications SET category=? WHERE provider='eh' AND gid=? AND token=?`, cat, gid, token); err != nil {

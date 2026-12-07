@@ -2904,7 +2904,7 @@
         ],
         "summary": "Scan local archive directory",
         "operationId": "start_archive_import_scan",
-        "description": "Starts a scan of ARCHIVE_DIR. The default scan only walks paths and reads file stat metadata; it does not open ZIP payloads or calculate hashes. Deep inspection requires {\"deep\":true,\"acknowledged\":true}; it reads image pages and computes SHA-256, which may cause substantial I/O on a network-mounted drive. It does not perform a full ZIP CRC check. Startup does not automatically scan this directory; run a normal scan to discover files. Repeated requests while running share the current job.",
+        "description": "Starts a scan of ARCHIVE_DIR. The default scan only walks paths and reads file stat metadata; it does not open ZIP payloads or calculate hashes. Deep inspection requires {\"deep\":true,\"acknowledged\":true}; it reads image pages and computes SHA-256, which may cause substantial I/O on a network-mounted drive. It does not perform a full ZIP CRC check. Ordinary scans never open ZIP payloads, but a file named gid@token.zip yields an EH identity claim that is confirmed with a batched upstream gdata request before any association is written; unconfirmed claims stay unlinked and are counted in identity_diagnostics. Startup does not automatically scan this directory; run a normal scan to discover files. Repeated requests while running share the current job.",
         "requestBody": {
           "required": false,
           "content": {
@@ -6478,6 +6478,63 @@
         }
       }
     },
+    "/api/documents/purge-missing": {
+      "post": {
+        "summary": "Bulk purge missing document records",
+        "description": "Clears every record currently marked missing in one explicit pass. Each payload is re-verified as absent first: records whose file reappeared are kept and reported as restored, and unreadable payloads are reported as failed. Only the database index is removed; progression history and shared publication data are retained. Run a normal scan first so the missing set is current.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "acknowledged": {
+                    "type": "boolean",
+                    "description": "Must be true; the purge is destructive to document records."
+                  }
+                },
+                "required": [
+                  "acknowledged"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bulk purge finished",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeMissingReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing acknowledgement or invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not purge missing records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/documents/{id}/associate": {
       "post": {
         "summary": "Associate local document with publication",
@@ -7500,6 +7557,13 @@
           "link_diagnostics": {
             "type": "object",
             "description": "Counts from the latest safe legacy-sidecar reconciliation; contains no source metadata.",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "identity_diagnostics": {
+            "type": "object",
+            "description": "Counts for filename-derived EH identities confirmed upstream: verified, rejected and unverified. Absent when the scan produced no such claim.",
             "additionalProperties": {
               "type": "integer"
             }
@@ -8863,6 +8927,68 @@
           "total",
           "page",
           "per_page"
+        ]
+      },
+      "PurgeMissingReport": {
+        "type": "object",
+        "description": "Outcome of one bulk purge of records marked missing. Records whose file reappeared are kept and counted under restored.",
+        "properties": {
+          "scanned": {
+            "type": "integer",
+            "description": "Number of missing records examined."
+          },
+          "cleared": {
+            "type": "integer",
+            "description": "Records removed after re-verifying the payload is still absent."
+          },
+          "restored": {
+            "type": "integer",
+            "description": "Records kept because the payload reappeared or the record changed state; run a scan to restore them."
+          },
+          "failed": {
+            "type": "integer",
+            "description": "Records kept because the payload could not be verified; nothing was deleted for them."
+          },
+          "failures": {
+            "type": "array",
+            "maxItems": 50,
+            "description": "Bounded detail for records left in place.",
+            "items": {
+              "$ref": "#/components/schemas/PurgeFailure"
+            }
+          }
+        },
+        "required": [
+          "scanned",
+          "cleared",
+          "restored",
+          "failed"
+        ]
+      },
+      "PurgeFailure": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Archive-relative path of the retained record."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "payload_exists",
+              "record_changed",
+              "canceled",
+              "io_error"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "reason"
         ]
       },
       "DownloadJob": {

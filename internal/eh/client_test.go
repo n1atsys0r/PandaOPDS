@@ -221,3 +221,27 @@ func TestListURLFavoritesWithScopedSearch(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyGalleriesConfirmsIdentitiesAndWarmsMetadataCache(t *testing.T) {
+	cfg := config.Settings{EHSite: "e-hentai", TimeoutSeconds: 2, HTMLIntervalSeconds: 0, Retries: 0, MetadataTTLSeconds: 60}
+	service := NewService(cfg, replayRoundTripper(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodGet {
+			return replayResponse(r, http.StatusOK, `<html>session</html>`), nil
+		}
+		return replayResponse(r, http.StatusOK, `{"gmetadata":[{"gid":11,"token":"aaaaaaaaaa","title":"Kept"},{"gid":12,"token":"bbbbbbbbbb","error":"denied"}]}`), nil
+	}))
+	defer service.Close()
+	items, err := service.VerifyGalleries(context.Background(), []GalleryRef{{11, "aaaaaaaaaa"}, {12, "bbbbbbbbbb"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].GID != 11 {
+		t.Fatalf("confirmed=%+v", items)
+	}
+	if cached, ok := lookup(service.metadata, "11:aaaaaaaaaa"); !ok || cached.Title != "Kept" {
+		t.Fatalf("verified metadata was not cached: %+v ok=%t", cached, ok)
+	}
+	if _, ok := lookup(service.metadata, "12:bbbbbbbbbb"); ok {
+		t.Fatal("rejected identity was cached as confirmed")
+	}
+}

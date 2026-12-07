@@ -1163,6 +1163,21 @@ func (s *Service) GetMetadata(ctx context.Context, gid int, token string, force 
 	s.mu.Unlock()
 	return m, nil
 }
+
+// VerifyGalleries confirms gallery identities upstream and warms the metadata
+// cache. It performs no archive or shelf bookkeeping; callers decide what a
+// confirmed identity means for their own records.
+func (s *Service) VerifyGalleries(ctx context.Context, refs []GalleryRef) ([]GalleryMetadata, error) {
+	items, err := s.Client.GDataBatch(ctx, refs)
+	ttl := time.Duration(s.Settings.MetadataTTLSeconds) * time.Second
+	s.mu.Lock()
+	for _, item := range items {
+		put(s.metadata, fmt.Sprintf("%d:%s", item.GID, item.Token), item, ttl)
+	}
+	s.mu.Unlock()
+	return items, err
+}
+
 func (s *Service) FavoriteCategories(ctx context.Context) (map[int]string, error) {
 	s.mu.Lock()
 	if v, ok := lookup(s.categories, "favorites"); ok {

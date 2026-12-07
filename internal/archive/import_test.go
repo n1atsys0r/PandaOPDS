@@ -635,7 +635,7 @@ func TestSplitStorePublishesZIPInDataRootAndStateInStateRoot(t *testing.T) {
 	if _, err := s.Upsert(42, "abc", map[string]any{"status": "pending"}); err != nil {
 		t.Fatal(err)
 	}
-	if s.archivePath(42, "abc") != filepath.Join(dataRoot, "42.zip") {
+	if s.archivePath(42, "abc") != filepath.Join(dataRoot, "42@abc.zip") {
 		t.Fatalf("ZIP path %q", s.archivePath(42, "abc"))
 	}
 	if _, err := os.Stat(filepath.Join(stateRoot, "42", stateName)); err != nil {
@@ -761,7 +761,7 @@ func TestSplitPublishValidatesBeforeReplacingExistingZIP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if target != filepath.Join(dataRoot, "91.zip") || publish != target+".publish.tmp" {
+	if target != filepath.Join(dataRoot, "91@publish.zip") || publish != target+".publish.tmp" {
 		t.Fatalf("publish paths target=%q temp=%q", target, publish)
 	}
 	writeStoreTestZIP(t, target, "old.jpg", "old")

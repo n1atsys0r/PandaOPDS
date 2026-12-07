@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -32,12 +31,19 @@ func TestArchiveListCoverUsesDecimalGalleryID(t *testing.T) {
 	if _, err := server.Store.Upsert(gid, token, map[string]any{"status": "ready"}); err != nil {
 		t.Fatal(err)
 	}
-	zipPath := filepath.Join(settings.ArchiveDir, fmt.Sprintf("%d.zip", gid))
+	zipPath, _, err := server.Store.ArchivePublishPath(gid, token)
+	if err != nil {
+		t.Fatal(err)
+	}
 	writeTestArchiveZIP(t, zipPath)
+	rel, err := filepath.Rel(settings.ArchiveDir, zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := server.Documents.Scan(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := server.Documents.RegisterPublished(t.Context(), filepath.Base(zipPath), gid, token, "download_job"); err != nil {
+	if _, err := server.Documents.RegisterPublished(t.Context(), filepath.ToSlash(rel), gid, token, "download_job"); err != nil {
 		t.Fatal(err)
 	}
 	coverBytes := []byte("\xff\xd8\xff\xe0local cover bytes")
@@ -326,4 +332,49 @@ func seedFavoritePresetMembership(t *testing.T, server *Server, gid int, token s
 		t.Fatal(err)
 	}
 	return c.ID
+}
+
+func TestArchiveScanConfirmsFilenameIdentityAndPublishesMetadata(t *testing.T) {
+	base := t.TempDir()
+	settings := loadTestSettings(base)
+	server, err := New(settings, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	posts := 0
+	server.Service.Client = eh.NewClient(settings, staticRoundTripper(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodPost {
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"text/html"}}, Body: io.NopCloser(strings.NewReader("<html>ok</html>")), Request: r}, nil
+		}
+		posts++
+		body := `{"gmetadata":[{"gid":5150,"token":"abcdef0123","title":"Upstream title","title_jpn":"上流","category":"Manga","filecount":12}]}`
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	}), server.Service.Throttle)
+
+	writeTestArchiveZIP(t, filepath.Join(settings.ArchiveDir, "5150@abcdef0123.zip"))
+	report, err := server.Documents.Scan(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if posts != 1 {
+		t.Fatalf("gdata requests=%d want 1", posts)
+	}
+	diagnostics, ok := report["identity_diagnostics"].(map[string]int)
+	if !ok || diagnostics["verified"] != 1 {
+		t.Fatalf("identity diagnostics=%v", report["identity_diagnostics"])
+	}
+	items, _, err := server.Documents.List(t.Context(), 1, 10, "available", "linked")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("linked items=%d err=%v", len(items), err)
+	}
+	if items[0].GID == nil || *items[0].GID != 5150 || items[0].Token != "abcdef0123" {
+		t.Fatalf("association=%+v", items[0])
+	}
+	if items[0].Title != "Upstream title" {
+		t.Fatalf("title=%q want the confirmed upstream title", items[0].Title)
+	}
+	if shelf := server.Store.Get(5150, "abcdef0123"); shelf != nil {
+		t.Fatalf("scan created a shelf record: %v", shelf)
+	}
 }

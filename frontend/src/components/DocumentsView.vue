@@ -62,6 +62,8 @@ const status = ref("all");
 const filterText = ref("");
 const supersededTotal = ref(0);
 const reclaimableBytes = ref(0);
+const purgingMissing = ref(false);
+const purgeNotice = ref("");
 const loading = ref(false);
 const error = ref("");
 const scan = ref(null);
@@ -281,6 +283,29 @@ async function deleteDocument(doc) {
     error.value = e.message;
   }
 }
+async function purgeAllMissing() {
+  const count = total.value;
+  if (!window.confirm(t("documents.purge_all_confirm", { count }))) return;
+  error.value = "";
+  purgeNotice.value = "";
+  purgingMissing.value = true;
+  try {
+    const { data } = await s.api("/api/documents/purge-missing", {
+      method: "POST",
+      body: JSON.stringify({ acknowledged: true }),
+    });
+    const cleared = Number(data.cleared || 0);
+    const kept = Number(data.restored || 0) + Number(data.failed || 0);
+    purgeNotice.value = kept
+      ? t("documents.purge_all_result_kept", { cleared, kept })
+      : t("documents.purge_all_result", { cleared });
+    await loadDocuments();
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    purgingMissing.value = false;
+  }
+}
 async function readDocument(doc) {
   try {
     const ready = await prepareDocumentForReading(doc, s.api);
@@ -483,6 +508,33 @@ function getDiagnosticLabel(reason) {
           })
         }}
       </AlertDescription>
+    </Alert>
+
+    <Alert
+      v-if="status === 'missing' && total > 0"
+      class="border-border/60 bg-muted/30"
+    >
+      <Info class="h-4 w-4" />
+      <AlertDescription
+        class="text-xs flex flex-wrap items-center justify-between gap-2"
+      >
+        <span>{{ t("documents.purge_all_hint", { count: total }) }}</span>
+        <Button
+          variant="outline"
+          size="sm"
+          class="h-7 px-2 text-xs cursor-pointer"
+          :disabled="purgingMissing"
+          @click="purgeAllMissing"
+        >
+          <Trash2 class="size-3.5 mr-1" data-icon="inline-start" />
+          {{ t("documents.purge_all") }}
+        </Button>
+      </AlertDescription>
+    </Alert>
+
+    <Alert v-if="purgeNotice" class="border-border/60 bg-muted/30">
+      <Info class="h-4 w-4" />
+      <AlertDescription class="text-xs">{{ purgeNotice }}</AlertDescription>
     </Alert>
 
     <div
