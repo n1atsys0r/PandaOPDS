@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   FAVCAT_SOLID_COLORS,
   FAVCAT_PALETTE,
+  favoriteStateFromMeta,
+  favoriteStateKnown,
   getFavcatSolidColor,
   getFavcatBadgeStyle,
   resolveFavcatId,
@@ -79,4 +81,102 @@ test("resolveFavcatId resolves favcat=0 properly across multiple sources", () =>
   // 7. Null / unfavorited
   assert.equal(resolveFavcatId(null), null);
   assert.equal(resolveFavcatId({}), null);
+});
+
+test("favoriteStateFromMeta separates a proven answer from an unknown one", () => {
+  assert.equal(favoriteStateFromMeta({ "x:favorite": true }), true);
+  assert.equal(favoriteStateFromMeta({ "x:favorite": false }), false);
+  assert.equal(favoriteStateFromMeta({}), null);
+  assert.equal(favoriteStateFromMeta(undefined), null);
+  assert.equal(favoriteStateFromMeta({ "x:favorite": "false" }), null);
+});
+
+test("resolveFavcatId prefers the detail document answer over stale favorites", () => {
+  // Detail document proved the folder.
+  assert.equal(
+    resolveFavcatId({
+      raw: { metadata: { "x:favorite": true, "x:favcat": 6 } },
+    }),
+    6,
+  );
+  // Favorited with an unnamed folder still shows the default folder.
+  assert.equal(
+    resolveFavcatId({ raw: { metadata: { "x:favorite": true } } }),
+    0,
+  );
+  // An explicit "not favorited" beats a folder left over from a favorites feed.
+  assert.equal(
+    resolveFavcatId({ favcat: 4, raw: { metadata: { "x:favorite": false } } }),
+    null,
+  );
+  // ...and beats a folder derived from a local archive record.
+  assert.equal(
+    resolveFavcatId({
+      archiveItem: { is_favorited: true, favcat: 2 },
+      raw: { metadata: { "x:favorite": false } },
+    }),
+    null,
+  );
+  // No explicit answer keeps the pre-existing inference order.
+  assert.equal(resolveFavcatId({ archiveItem: { favcat: 2 } }), 2);
+  assert.equal(
+    resolveFavcatId({
+      raw: {
+        metadata: {
+          belongsTo: {
+            collection: {
+              links: [{ href: "/opds/v2.0/gallery?favcat=5&query=favorites" }],
+            },
+          },
+        },
+      },
+    }),
+    5,
+  );
+  // A favorite override still wins over the document.
+  assert.equal(
+    resolveFavcatId(
+      { raw: { metadata: { "x:favorite": true, "x:favcat": 1 } } },
+      { isFavorited: true, favcat: 8 },
+    ),
+    8,
+  );
+  assert.equal(
+    resolveFavcatId(
+      { raw: { metadata: { "x:favorite": true, "x:favcat": 1 } } },
+      { isFavorited: false, favcat: null },
+    ),
+    null,
+  );
+});
+
+test("favoriteStateKnown gates the reopen without losing a proven answer", () => {
+  const detail = {
+    gid: 11,
+    token: "cc",
+    detailLoaded: true,
+    raw: { metadata: { "x:favorite": true, "x:favcat": 2 } },
+  };
+  assert.equal(favoriteStateKnown(detail), true);
+
+  // Reopening rebuilds the publication by spreading the previous one; the answer
+  // must survive that copy, otherwise the dialog would show "not favorited".
+  const reopened = { ...detail, detailLoaded: true };
+  assert.equal(favoriteStateKnown(reopened), true);
+  assert.equal(resolveFavcatId(reopened), 2);
+
+  // A loaded document that never answered the state must be read again.
+  assert.equal(
+    favoriteStateKnown({ detailLoaded: true, raw: { metadata: {} } }),
+    false,
+  );
+  assert.equal(favoriteStateKnown({ detailLoaded: true }), false);
+  // An explicit "not favorited" is an answer, not a missing value.
+  assert.equal(
+    favoriteStateKnown({
+      detailLoaded: true,
+      raw: { metadata: { "x:favorite": false } },
+    }),
+    true,
+  );
 });

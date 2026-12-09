@@ -270,3 +270,87 @@ test("formatLanguage maps BCP 47 and EH tags to natural language display names",
     "日本語",
   );
 });
+
+test("favorite answer replaces stale folder metadata across merges", () => {
+  const pub = {
+    gid: 7,
+    token: "aa",
+    raw: {
+      metadata: {
+        "x:favorite": true,
+        "x:favcat": 3,
+        belongsTo: {
+          collection: {
+            name: "Folder 3",
+            links: [{ href: "/opds/v2.0/gallery?favcat=3&query=favorites" }],
+          },
+        },
+      },
+    },
+    favcat: 3,
+    galleryDetailsLoaded: false,
+  };
+
+  // A later document answers "not favorited": the stale folder must not survive.
+  const notFavorited = { metadata: { title: "Same", "x:favorite": false } };
+  mergeGalleryMetadata(pub, notFavorited);
+  assert.equal(pub.raw.metadata["x:favorite"], false);
+  assert.equal(pub.raw.metadata["x:favcat"], undefined);
+  assert.equal(pub.favcat, null);
+
+  // Re-capturing and restoring metadata must not resurrect the old folder.
+  const snapshot = captureGalleryMetadata(pub);
+  Object.assign(pub, { title: "Manifest title" });
+  restoreGalleryMetadata(pub, snapshot);
+  assert.equal(pub.favcat, null);
+  assert.equal(pub.raw.metadata["x:favcat"], undefined);
+  assert.equal(pub.raw.metadata["x:favorite"], false);
+});
+
+test("restoreGalleryMetadata never blanks a freshly merged favorite answer", () => {
+  const pub = {
+    gid: 8,
+    token: "bb",
+    raw: { metadata: { "x:favorite": false } },
+    galleryDetailsLoaded: true,
+  };
+  // The late supplemental response knows nothing about favorites; the manifest
+  // answer read in the meantime must stay.
+  const snapshot = captureGalleryMetadata(pub);
+  Object.assign(pub, {
+    raw: {
+      metadata: {
+        "x:favorite": true,
+        "x:favcat": 5,
+        belongsTo: {
+          collection: {
+            name: "Folder 5",
+            links: [{ href: "/opds/v2.0/gallery?favcat=5&query=favorites" }],
+          },
+        },
+      },
+    },
+  });
+  restoreGalleryMetadata(pub, snapshot);
+  assert.equal(pub.raw.metadata["x:favorite"], true);
+  assert.equal(pub.raw.metadata["x:favcat"], 5);
+  assert.equal(
+    pub.raw.metadata.belongsTo.collection.links[0].href,
+    "/opds/v2.0/gallery?favcat=5&query=favorites",
+  );
+});
+
+test("favorite folder 0 survives a metadata merge", () => {
+  const pub = {
+    gid: 9,
+    token: "dd",
+    raw: { metadata: { "x:favorite": false } },
+    galleryDetailsLoaded: true,
+  };
+  mergeGalleryMetadata(pub, {
+    metadata: { title: "Same", "x:favorite": true, "x:favcat": 0 },
+  });
+  assert.equal(pub.raw.metadata["x:favorite"], true);
+  assert.equal(pub.raw.metadata["x:favcat"], 0);
+  assert.equal(pub.favcat, 0);
+});

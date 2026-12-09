@@ -130,6 +130,12 @@ func TestDetailPublicationEmitsLocalNewerVersionNote(t *testing.T) {
 		t.Fatalf("publication still emits x:expunged: %v", metadata)
 	}
 	assertNoFavoriteCollection(t, metadata)
+	if got, ok := metadata["x:favorite"]; !ok || got != true {
+		t.Fatalf("publication x:favorite=%v (present=%v), want true", got, ok)
+	}
+	if got := metadata["x:favcat"]; got != 3 {
+		t.Fatalf("publication x:favcat=%v, want 3", got)
+	}
 	if detail.Favcat == nil || *detail.Favcat != 3 || detail.FavcatName != "CurrentFolder" {
 		t.Fatalf("detail favorite category=%v/%q, want 3/CurrentFolder", detail.Favcat, detail.FavcatName)
 	}
@@ -152,6 +158,9 @@ func TestDetailPublicationEmitsLocalNewerVersionNote(t *testing.T) {
 	}
 	acquisitionMetadata := acquisition["publications"].([]any)[0].(map[string]any)["metadata"].(map[string]any)
 	assertNoFavoriteCollection(t, acquisitionMetadata)
+	if got, ok := acquisitionMetadata["x:favorite"]; !ok || got != true {
+		t.Fatalf("acquisition x:favorite=%v (present=%v), want true", got, ok)
+	}
 
 	publicationResponse := httptest.NewRecorder()
 	s.publication20(publicationResponse, requestWithPath("/opds/v2.0/gallery/123/abc/publication"))
@@ -160,6 +169,9 @@ func TestDetailPublicationEmitsLocalNewerVersionNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertNoFavoriteCollection(t, publication["metadata"].(map[string]any))
+	if got, ok := publication["metadata"].(map[string]any)["x:favorite"]; !ok || got != true {
+		t.Fatalf("publication document x:favorite=%v (present=%v), want true", got, ok)
+	}
 
 	manifestResponse := httptest.NewRecorder()
 	s.manifest20(manifestResponse, requestWithPath("/opds/v2.0/gallery/123/abc/manifest"))

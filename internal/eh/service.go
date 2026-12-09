@@ -545,7 +545,7 @@ func (s *Service) archiveReady(gid int, token string) bool {
 	return false
 }
 func detailFromSnapshot(snap map[string]any, count int) DetailPageInfo {
-	d := DetailPageInfo{ImageCount: count, Title: toString(snap["title"]), TitleJPN: toString(snap["title_jpn"]), Category: toString(snap["category"]), CoverURL: toString(snap["thumb"]), Rating: toFloat(snap["rating"]), Uploader: toString(snap["uploader"]), Expunged: toBool(snap["expunged"]), Tags: []GalleryTag{}}
+	d := DetailPageInfo{FromSnapshot: true, ImageCount: count, Title: toString(snap["title"]), TitleJPN: toString(snap["title_jpn"]), Category: toString(snap["category"]), CoverURL: toString(snap["thumb"]), Rating: toFloat(snap["rating"]), Uploader: toString(snap["uploader"]), Expunged: toBool(snap["expunged"]), Tags: []GalleryTag{}}
 	if d.Title == "" {
 		d.Title = d.TitleJPN
 	}
@@ -1216,6 +1216,7 @@ func (s *Service) FavoriteAction(ctx context.Context, action string, items []Fav
 		if e == nil {
 			result["ok"] = true
 			s.InvalidateFavorites()
+			s.InvalidateGalleryDetail(item.GID, item.Token)
 		} else {
 			result["error"] = e.Error()
 		}
@@ -1237,6 +1238,30 @@ func (s *Service) InvalidateFavorites() {
 			delete(s.lists, k)
 		}
 	}
+}
+
+// InvalidateGalleryDetail drops the cached detail page for one gallery so the
+// next read re-parses the live page. Favorite state lives on that page, so a
+// favorite write would otherwise stay invisible for the whole detail TTL.
+func (s *Service) InvalidateGalleryDetail(gid int, token string) {
+	if gid <= 0 || token == "" {
+		return
+	}
+	activeGID, activeToken, switched := s.ResolveArchiveVersion(gid, token)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dropDetailLocked(gid, token)
+	if switched && (activeGID != gid || activeToken != token) {
+		s.dropDetailLocked(activeGID, activeToken)
+	}
+}
+
+// dropDetailLocked deletes the cached header page for one gallery identity. The
+// detail page is cached twice: once as the parsed detail and once as the paged
+// fetch that also fills the thumbnail list.
+func (s *Service) dropDetailLocked(gid int, token string) {
+	delete(s.details, fmt.Sprintf("detail:%d:%s", gid, token))
+	delete(s.details, fmt.Sprintf("detailpage:%d:%s:0", gid, token))
 }
 func (s *Service) RateGallery(ctx context.Context, gid int, token string, score float64) (map[string]any, error) {
 	for attempt := 0; attempt < 2; attempt++ {

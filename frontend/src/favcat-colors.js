@@ -80,6 +80,20 @@ export function getFavcatBadgeStyle(favcatId) {
   return FAVCAT_PALETTE[0];
 }
 
+// favoriteStateFromMeta reads the server's explicit answer: true/false when the
+// detail page proved it, null when nothing is known (snapshot or list feed).
+export function favoriteStateFromMeta(meta) {
+  const favorite = meta?.["x:favorite"];
+  if (favorite === true || favorite === false) return favorite;
+  return null;
+}
+
+// favoriteStateKnown reports whether a loaded publication already carries that
+// answer. Callers use it to decide whether reading the detail again is worth it.
+export function favoriteStateKnown(pub) {
+  return favoriteStateFromMeta(pub?.raw?.metadata) != null;
+}
+
 export function resolveFavcatId(pub, override = null) {
   if (!pub) return null;
   if (override != null) {
@@ -87,6 +101,15 @@ export function resolveFavcatId(pub, override = null) {
     const cat = Number(override.favcat);
     return Number.isInteger(cat) && cat >= 0 && cat <= 9 ? cat : 0;
   }
+  const meta = pub.metadata || pub.raw?.metadata || {};
+  // The detail document answers the favorite folder directly; prefer it over
+  // anything inferred from a feed entry or a local archive record.
+  if (meta["x:favcat"] != null) {
+    const cat = Number(meta["x:favcat"]);
+    if (Number.isInteger(cat) && cat >= 0 && cat <= 9) return cat;
+  }
+  // An explicit "not favorited" beats stale feed/archive metadata.
+  if (favoriteStateFromMeta(meta) === false) return null;
   if (pub.favcat != null && !Number.isNaN(Number(pub.favcat))) {
     const cat = Number(pub.favcat);
     if (Number.isInteger(cat) && cat >= 0 && cat <= 9) return cat;
@@ -98,7 +121,6 @@ export function resolveFavcatId(pub, override = null) {
     const cat = Number(pub.archiveItem.favcat);
     if (Number.isInteger(cat) && cat >= 0 && cat <= 9) return cat;
   }
-  const meta = pub.metadata || pub.raw?.metadata || {};
   const coll = pub.belongsTo?.collection || meta.belongsTo?.collection;
   const rawHref = Array.isArray(coll)
     ? coll[0]?.links?.[0]?.href || coll[0]?.href || ""
@@ -108,6 +130,9 @@ export function resolveFavcatId(pub, override = null) {
     const cat = Number(match[1]);
     if (Number.isInteger(cat) && cat >= 0 && cat <= 9) return cat;
   }
+  // Favorited in a folder the current document did not name: show it as the
+  // default folder instead of pretending it is not favorited.
+  if (favoriteStateFromMeta(meta) === true) return 0;
   if (pub.favorited || pub.is_favorited) return 0;
   return null;
 }

@@ -1676,6 +1676,18 @@ func (s *Server) detailPublication(r *http.Request, gid int, token string) (map[
 	if note := newerVersionsNote(d.NewerVersions, s.builder().Href); note != "" {
 		extra["x:note"] = note
 	}
+	// Favorite state is answered explicitly: belongsTo exists only on a Divina
+	// manifest and favorite feeds are cached separately, so a client would
+	// otherwise have to infer it from whichever document it happened to load.
+	// A snapshot cannot prove the state, so those reads leave both keys absent.
+	if !d.FromSnapshot {
+		if d.Favcat != nil && *d.Favcat >= 0 && *d.Favcat <= 9 {
+			extra["x:favorite"] = true
+			extra["x:favcat"] = *d.Favcat
+		} else {
+			extra["x:favorite"] = false
+		}
+	}
 	item := eh.GalleryListItem{GID: gid, Token: token, ActiveGID: activeGID, ActiveToken: activeToken, Title: title, PageCount: &count, Language: d.Language, PublishTime: d.PublishTime, Tags: d.Tags, Category: d.Category}
 	pub := s.builder().Publication(item, true)
 	metadata := pub["metadata"].(map[string]any)

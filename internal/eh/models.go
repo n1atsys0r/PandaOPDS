@@ -70,11 +70,16 @@ type GalleryVersion struct {
 	AddedAt string `json:"added_at,omitempty"`
 }
 
+// DetailPageInfo is a parsed gallery detail page. FromSnapshot marks a detail
+// built from a local archive snapshot instead of a live page: favorite state
+// cannot be proven from a snapshot, so callers report it as unknown rather than
+// as "not favorited".
 type DetailPageInfo struct {
 	ActiveGID     int              `json:"-"`
 	ActiveToken   string           `json:"-"`
 	Favcat        *int             `json:"-"`
 	FavcatName    string           `json:"-"`
+	FromSnapshot  bool             `json:"-"`
 	ImageNoFrom   int              `json:"image_no_from"`
 	ImageNoTo     int              `json:"image_no_to"`
 	ImageCount    int              `json:"image_count"`

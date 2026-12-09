@@ -237,6 +237,13 @@ func (b Builder) Publication(item eh.GalleryListItem, detail bool) map[string]an
 	if item.Rating > 0 {
 		extra["x:rating"] = item.Rating
 	}
+	// A favorites list page is the only place where a list item carries its
+	// favorite folder, so emit it only when the page proved it. Other lists must
+	// stay silent rather than claim the gallery is not favorited.
+	if item.Favcat != nil && *item.Favcat >= 0 && *item.Favcat <= 9 {
+		extra["x:favorite"] = true
+		extra["x:favcat"] = *item.Favcat
+	}
 	if HasWebtoonTag(item.Tags) {
 		extra["readingProgression"] = "ttb"
 	}

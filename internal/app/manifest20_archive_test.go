@@ -133,12 +133,21 @@ func TestArchiveManifestKeepsUpstreamMetadataAndLocalPages(t *testing.T) {
 	}
 	allowedCustom := map[string]bool{
 		"x:rating": true, "x:titleJpn": true, "x:sizeBytes": true,
-		"x:note": true, "x:reviews": true,
+		"x:note": true, "x:reviews": true, "x:favorite": true, "x:favcat": true,
 	}
 	for key := range metadata {
 		if strings.HasPrefix(key, "x:") && !allowedCustom[key] {
 			t.Fatalf("archived manifest metadata carries unexpected custom field %q", key)
 		}
+	}
+	// The fixture detail page says "Add to Favorites", so the honest answer is an
+	// explicit false rather than a missing key the client could confuse with
+	// "unknown".
+	if got, ok := metadata["x:favorite"]; !ok || got != false {
+		t.Fatalf("archived manifest x:favorite=%v (present=%v), want explicit false", got, ok)
+	}
+	if _, ok := metadata["x:favcat"]; ok {
+		t.Fatalf("archived manifest emitted a favorite folder for a non-favorited gallery: %v", metadata["x:favcat"])
 	}
 	subjects, _ := metadata["subject"].([]any)
 	foundUploader := false

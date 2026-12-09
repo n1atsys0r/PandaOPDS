@@ -300,7 +300,7 @@ export function mergeGalleryMetadata(pub, data) {
   const upstream = (data.links || []).find(
     (link) => link.rel === "alternate" && link.type === "text/html",
   )?.href;
-  const mergedMetadata = { ...originalMetadata, ...metadata };
+  const mergedMetadata = mergePublicationMetadata(originalMetadata, metadata);
   // Keep reading identity/page data supplied by the local manifest intact.
   if (pub.pageCount > 0) mergedMetadata.numberOfPages = pub.pageCount;
   if (originalMetadata.identifier) mergedMetadata.identifier = originalMetadata.identifier;
@@ -322,17 +322,43 @@ export function mergeGalleryMetadata(pub, data) {
       : pub.reviews || [],
     upstreamUrl: upstream || pub.upstreamUrl || "",
     belongsTo: metadata.belongsTo || pub.belongsTo,
+    favcat: resolveMetadataFavcat(mergedMetadata, pub.favcat),
     raw: { ...original, metadata: mergedMetadata },
     galleryDetailsLoaded: true,
   });
   return pub;
 }
 
+// resolveMetadataFavcat turns merged metadata into the folder a caller may show.
+// An explicit "not favorited" wins over any folder inherited from a stale feed.
+function resolveMetadataFavcat(metadata, fallback) {
+  if (metadata["x:favorite"] === false) return null;
+  if (metadata["x:favcat"] != null) {
+    const cat = Number(metadata["x:favcat"]);
+    if (Number.isInteger(cat) && cat >= 0 && cat <= 9) return cat;
+  }
+  return fallback ?? null;
+}
+
 const SUPPLEMENTAL_FIELDS = [
   "title", "titleJpn", "authors", "category", "rating", "sizeBytes",
   "fileSize", "uploader", "publishTime", "language", "subjects", "reviews",
-  "upstreamUrl", "belongsTo", "favcat", "raw", "galleryDetailsLoaded",
+  "upstreamUrl", "raw", "galleryDetailsLoaded",
 ];
+
+// mergePublicationMetadata layers a newly read document over the previous one.
+// Favorite state is the one field that must not inherit a stale value: when the
+// new document answers it, an older folder either matches or is gone.
+export function mergePublicationMetadata(previous, incoming) {
+  const merged = { ...(previous || {}), ...(incoming || {}) };
+  if (incoming && "x:favorite" in incoming) {
+    // Folder 0 is a real folder, so compare against null rather than falsiness.
+    if (incoming["x:favorite"] === false || incoming["x:favcat"] == null) {
+      delete merged["x:favcat"];
+    }
+  }
+  return merged;
+}
 
 export function captureGalleryMetadata(pub) {
   if (!pub?.galleryDetailsLoaded) return null;

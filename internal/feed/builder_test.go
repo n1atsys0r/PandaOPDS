@@ -81,6 +81,7 @@ func assertOnlyKnownCustomFields(t *testing.T, value any) {
 	allowed := map[string]bool{
 		"x:rating": true, "x:titleJpn": true, "x:sizeBytes": true, "x:note": true,
 		"x:reviews": true, "x:style": true, "x:thumbnail": true,
+		"x:favorite": true, "x:favcat": true,
 	}
 	for _, match := range regexp.MustCompile(`"x:[A-Za-z]+"`).FindAllString(string(raw), -1) {
 		key := match[1 : len(match)-1]
@@ -88,6 +89,30 @@ func assertOnlyKnownCustomFields(t *testing.T, value any) {
 			t.Fatalf("unexpected custom field %q in %s", key, raw)
 		}
 	}
+}
+
+// A favorites list page is the only list that proves a favorite folder, so only
+// those items may carry the state. Other lists must stay silent instead of
+// claiming the gallery is not favorited.
+func TestPublicationEmitsFavoriteStateOnlyWhenProven(t *testing.T) {
+	b := Builder{Settings: config.Settings{EHSite: "e-hentai"}}
+	plain := b.Publication(eh.GalleryListItem{GID: 1, Token: "aa"}, false)["metadata"].(map[string]any)
+	if _, ok := plain["x:favorite"]; ok {
+		t.Fatalf("list item without a proven folder emitted x:favorite: %v", plain)
+	}
+	if _, ok := plain["x:favcat"]; ok {
+		t.Fatalf("list item without a proven folder emitted x:favcat: %v", plain)
+	}
+
+	folder := 6
+	favorited := b.Publication(eh.GalleryListItem{GID: 2, Token: "bb", Favcat: &folder}, false)["metadata"].(map[string]any)
+	if got := favorited["x:favorite"]; got != true {
+		t.Fatalf("favorites item x:favorite=%v, want true", got)
+	}
+	if got := favorited["x:favcat"]; got != folder {
+		t.Fatalf("favorites item x:favcat=%v, want %d", got, folder)
+	}
+	assertOnlyKnownCustomFields(t, favorited)
 }
 
 func TestDisplayCategoryKeepsNativeNameWithoutTranslator(t *testing.T) {

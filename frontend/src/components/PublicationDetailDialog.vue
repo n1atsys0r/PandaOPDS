@@ -57,6 +57,7 @@ import { archiveActionFor } from "@/archive-flow.js";
 import {
   captureGalleryMetadata,
   ensureGalleryMetadata,
+  mergePublicationMetadata,
   restoreGalleryMetadata,
   formatLanguage,
   subjectCategory,
@@ -66,6 +67,7 @@ import { t } from "@/i18n.js";
 import { subjectSearchHref } from "@/subject-helper.js";
 import { EH_CATEGORIES, getCategoryColor } from "@/subscription-view.js";
 import {
+  favoriteStateKnown,
   getFavcatSolidColor,
   getFavcatBadgeStyle,
   resolveFavcatId,
@@ -836,13 +838,17 @@ function ensureSupplementalGalleryMetadata(pub) {
 }
 
 const detailRequests = new Map();
+// A loaded detail is only reusable when it also answered the favorite state.
+// Favorite state lives on the detail page, so a document that never carried it
+// (snapshot fallback, cached object from before this field existed) must be read
+// again instead of silently showing "not favorited".
 function ensurePublicationDetails(pub) {
   if (!pub?.gid || !pub?.token) return Promise.resolve(null);
   const detailHref =
     pub.detailHref ||
     `/opds/v2.0/gallery/${pub.gid}/${pub.token}/manifest`;
   if (!detailHref) return Promise.resolve(pub);
-  if (pub.detailLoaded) return Promise.resolve(pub);
+  if (pub.detailLoaded && favoriteStateKnown(pub)) return Promise.resolve(pub);
 
   let task = detailRequests.get(detailHref);
   if (!task) {
@@ -860,7 +866,7 @@ function ensurePublicationDetails(pub) {
 
   return task
     .then((data) => {
-      if (pub.detailLoaded) return pub;
+      if (pub.detailLoaded && favoriteStateKnown(pub)) return pub;
       const metadata = data?.metadata || {};
       const subjects = [...(pub.subjects || [])];
       for (const subject of Array.isArray(metadata.subject)
@@ -924,6 +930,17 @@ function ensurePublicationDetails(pub) {
           favcat = Number(match[1]);
         }
       }
+      if (metadata["x:favcat"] != null) {
+        favcat = Number(metadata["x:favcat"]);
+      } else if (metadata["x:favorite"] === false) {
+        favcat = null;
+      }
+      // Keep the favorite answer on the object's own metadata so it survives the
+      // next reopen, which rebuilds the publication from this object.
+      const mergedMetadata = mergePublicationMetadata(
+        pub.raw?.metadata,
+        metadata,
+      );
 
       Object.assign(pub, {
         subjects,
@@ -937,7 +954,8 @@ function ensurePublicationDetails(pub) {
         uploader: supplemental ? pub.uploader : subjectUploader(metadata.subject) || pub.uploader || "",
         publishTime: supplemental ? pub.publishTime : metadata.published || pub.publishTime || pub.publish_time || "",
         upstreamUrl,
-        favcat: favcat != null ? favcat : pub.favcat,
+        favcat,
+        raw: { ...(pub.raw || {}), metadata: mergedMetadata },
       });
       if (supplemental) restoreGalleryMetadata(pub, supplemental);
 

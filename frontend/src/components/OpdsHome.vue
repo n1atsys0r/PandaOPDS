@@ -44,6 +44,7 @@ import { pickTopNavigation } from "@/explore-navigation.js";
 import {
   captureGalleryMetadata,
   ensureGalleryMetadata,
+  mergePublicationMetadata,
   restoreGalleryMetadata,
   formatLanguage,
   subjectCategory,
@@ -52,6 +53,8 @@ import {
 import {
   FAVCAT_SOLID_COLORS,
   FAVCAT_PALETTE,
+  favoriteStateFromMeta,
+  favoriteStateKnown,
   getFavcatSolidColor,
   getFavcatBadgeStyle,
 } from "@/favcat-colors.js";
@@ -383,6 +386,27 @@ function isArchiveDownloading(status) {
   return ACTIVE_ARCHIVE_STATUSES.includes(status);
 }
 
+// The server answers favorite state explicitly once the detail page has been
+// parsed; documents without that answer fall back to the Divina collection link.
+function favoritedFromMetadata(meta) {
+  const explicit = favoriteStateFromMeta(meta);
+  if (explicit != null) return explicit;
+  return Boolean(meta?.belongsTo?.collection);
+}
+
+// One favorite answer for badges, cards and the dialog header. A local session
+// override wins, then the parsed detail document, then local archive records.
+function favoritedState(meta, archiveItem = null, override = null) {
+  if (override != null) return Boolean(override.isFavorited);
+  const explicit = favoriteStateFromMeta(meta);
+  if (explicit != null) return explicit;
+  return Boolean(
+    meta?.belongsTo?.collection ||
+      archiveItem?.is_favorited ||
+      archiveItem?.status === "unarchived",
+  );
+}
+
 // Local archive lookup
 const archivesMap = computed(() => {
   const map = new Map();
@@ -407,6 +431,55 @@ const currentArchiveItem = computed(() => {
   );
 });
 
+// Badge for an existing local archive record. Returns null when the status is
+// not one the badge covers, so callers can fall through to the favorite badge.
+function archiveBadgeFor(item, isFavorited) {
+  if (item.status === "ready") {
+    return {
+      label: t("explore.badge_archived"),
+      variant: "default",
+      isReady: true,
+      isFavorited,
+    };
+  }
+  if (isArchiveDownloading(item.status)) {
+    return {
+      label:
+        item.status === "pending" || item.status === "submitting"
+          ? t("explore.badge_pending")
+          : t("explore.badge_downloading"),
+      variant: "secondary",
+      isDownloading: true,
+      isFavorited,
+    };
+  }
+  if (item.status === "failed") {
+    return {
+      label: t("explore.badge_failed"),
+      variant: "destructive",
+      isFailed: true,
+      isFavorited,
+    };
+  }
+  if (isFavorited) {
+    return {
+      label: t("explore.badge_fav"),
+      variant: "outline",
+      isFavorited: true,
+    };
+  }
+  return null;
+}
+
+function favoritedBadge(meta, override = null) {
+  if (!favoritedState(meta, null, override)) return null;
+  return {
+    label: t("explore.badge_favorited"),
+    variant: "outline",
+    isFavorited: true,
+  };
+}
+
 const currentArchiveBadge = computed(() => {
   const pub = selectedPub.value;
   if (!pub) return null;
@@ -414,62 +487,15 @@ const currentArchiveBadge = computed(() => {
   const override = s.favoriteOverrides?.value?.[key];
   const item = currentArchiveItem.value;
   const rawMeta = pub.raw?.metadata || {};
-  let isFavoritedFromMeta = Boolean(rawMeta.belongsTo?.collection);
-  if (override != null) {
-    isFavoritedFromMeta = override.isFavorited;
-  }
-  if (item) {
-    let isFavorited = Boolean(
-      item.is_favorited || item.status === "unarchived" || isFavoritedFromMeta,
-    );
-    if (override != null) {
-      isFavorited = override.isFavorited;
-    }
-    if (item.status === "ready") {
-      return {
-        label: t("explore.badge_archived"),
-        variant: "default",
-        isReady: true,
-        isFavorited,
-      };
-    } else if (isArchiveDownloading(item.status)) {
-      return {
-        label:
-          item.status === "pending" || item.status === "submitting"
-            ? t("explore.badge_pending", t("explore.badge_downloading"))
-            : t("explore.badge_downloading"),
-        variant: "secondary",
-        isDownloading: true,
-        isFavorited,
-      };
-    } else if (item.status === "failed") {
-      return {
-        label: t("explore.badge_failed"),
-        variant: "destructive",
-        isFailed: true,
-        isFavorited,
-      };
-    } else if (isFavorited) {
-      return {
-        label: t("explore.badge_fav"),
-        variant: "outline",
-        isFavorited: true,
-      };
-    }
-  }
-  if (isFavoritedFromMeta) {
-    return {
-      label: t("explore.badge_favorited"),
-      variant: "outline",
-      isFavorited: true,
-    };
-  }
+  const archived = item
+    ? archiveBadgeFor(item, favoritedState(rawMeta, item, override))
+    : null;
+  if (archived) return archived;
+  const favorited = favoritedBadge(rawMeta, override);
+  if (favorited) return favorited;
   if (pub.archiveBadge) {
     if (override != null) {
-      return {
-        ...pub.archiveBadge,
-        isFavorited: override.isFavorited,
-      };
+      return { ...pub.archiveBadge, isFavorited: override.isFavorited };
     }
     return pub.archiveBadge;
   }
@@ -567,6 +593,21 @@ const currentFavcatInfo = computed(() => {
   }
 
   const meta = pub.raw?.metadata || {};
+  const explicitFavorite = favoriteStateFromMeta(meta);
+  if (explicitFavorite === false) return null;
+  if (meta["x:favcat"] != null) {
+    const explicitId = Number(meta["x:favcat"]);
+    if (Number.isInteger(explicitId) && explicitId >= 0 && explicitId <= 9) {
+      const found = (s.favcats.value || []).find(
+        (c) => Number(c.id) === explicitId,
+      );
+      return {
+        name: found?.name || t("archive.favcat_default", { id: explicitId }),
+        href: `/opds/v2.0/gallery?favcat=${explicitId}&query=favorites`,
+        favcatId: explicitId,
+      };
+    }
+  }
   const belongs = meta.belongsTo;
   let coll = belongs?.collection;
   if (Array.isArray(coll)) {
@@ -730,14 +771,10 @@ function normalizePublication(pub, feedHref = window.location.href) {
   // Check archive & favorite status
   const key = `${gid}:${token}`;
   const archiveItem = archivesMap.value.get(key);
-  const isFavoritedFromMeta = Boolean(meta.belongsTo?.collection);
+  const isFavoritedFromMeta = favoritedFromMetadata(meta);
 
   let archiveBadge = null;
-  const isFavorited = Boolean(
-    isFavoritedFromMeta ||
-    archiveItem?.is_favorited ||
-    archiveItem?.status === "unarchived",
-  );
+  const isFavorited = favoritedState(meta, archiveItem);
   if (archiveItem) {
     if (archiveItem.status === "ready") {
       archiveBadge = {
@@ -845,16 +882,7 @@ function getPubBadge(pub) {
   const override = s.favoriteOverrides?.value?.[key];
   const archiveItem = archivesMap.value.get(key) || pub.archiveItem;
   const rawMeta = pub.raw?.metadata || {};
-  let isFavoritedFromMeta = Boolean(rawMeta.belongsTo?.collection);
-  if (override != null) {
-    isFavoritedFromMeta = override.isFavorited;
-  }
-
-  const isFavorited = Boolean(
-    isFavoritedFromMeta ||
-    archiveItem?.is_favorited ||
-    archiveItem?.status === "unarchived",
-  );
+  const isFavorited = favoritedState(rawMeta, archiveItem, override);
 
   if (archiveItem) {
     if (archiveItem.status === "ready") {
@@ -891,7 +919,7 @@ function getPubBadge(pub) {
     }
   }
 
-  if (isFavoritedFromMeta) {
+  if (favoritedState(rawMeta, null, override)) {
     return {
       label: t("explore.badge_favorited"),
       variant: "outline",
@@ -924,10 +952,14 @@ function localApiUrl(href, base = window.location.href) {
 }
 
 const detailRequests = new Map();
+// Re-read the detail when the loaded document never answered the favorite state:
+// the state lives on the detail page, so a document without it must not be
+// presented as "not favorited".
 function ensurePublicationDetails(pub) {
   if (!pub?.gid || !pub?.token) return Promise.resolve(null);
   if (!pub.detailHref) return Promise.resolve(pub);
-  if (pub.detailLoaded) return Promise.resolve(pub);
+  if (pub.detailLoaded && favoriteStateKnown(pub))
+    return Promise.resolve(pub);
   const href = pub.detailHref;
   let task = detailRequests.get(href);
   if (!task) {
@@ -944,7 +976,7 @@ function ensurePublicationDetails(pub) {
   }
   return task
     .then((data) => {
-      if (pub.detailLoaded) return pub;
+      if (pub.detailLoaded && favoriteStateKnown(pub)) return pub;
       const metadata = data?.metadata || {};
       const subjects = [...(pub.subjects || [])];
       for (const subject of Array.isArray(metadata.subject)
@@ -975,7 +1007,7 @@ function ensurePublicationDetails(pub) {
       }
       const normalized = normalizePublication(
         {
-          metadata: { ...pub.raw?.metadata, ...metadata },
+          metadata: mergePublicationMetadata(pub.raw?.metadata, metadata),
           links: sourceLinks,
           images: pub.raw?.images || [],
         },

@@ -76,7 +76,7 @@ Facet 栏目的 `type` 和 `query` 必须与顶层出版物栏目一致。每个
 | `numberOfPages` | int | 页数（= `filecount`） | >0 时 |
 | `readingProgression` | string | RWPM 阅读方向；检测到条漫标签（`other:webtoon` / `o:webtoon` / `其他:条漫`）时输出 `"ttb"` | 检测到条漫标签时 |
 
-收藏归属只输出在 Divina manifest，不输出在 OPDS 目录、详情 acquisition 或独立 OPDS publication 文档中。状态来自当前详情 HTML 的 `#gdf`：`Add to Favorites` 表示未收藏；其他文本作为分区名称，并须能从 `fav.png` sprite 位置解析出有效分区（0–9）才会输出。无法确认分区时省略 `belongsTo`。详情页使用现有缓存，状态可能滞后到详情缓存过期后刷新。`collection` 使用 Readium collection 对象；其 `links` 是 OPDS 2.0 为 collection 元数据允许的链接扩展，指向 PandaOPDS 对应 favcat feed，不附加合成 identifier。
+收藏归属只输出在 Divina manifest，不输出在 OPDS 目录、详情 acquisition 或独立 OPDS publication 文档中；这些文档改用 §3.2 的 `x:favorite`/`x:favcat` 回答收藏状态。状态来自当前详情 HTML 的 `#gdf`：`Add to Favorites` 表示未收藏（`x:favorite=false`）；其他文本作为分区名称，并须能从 `fav.png` sprite 位置解析出有效分区（0–9）才会输出 `belongsTo`/`x:favcat`。无法确认分区时省略 `belongsTo`；无法确认状态时（本地归档快照回退或纯本地文档）省略 `x:favorite`。读取详情页走 `PAGE_URL_TTL_SECONDS`（默认 1 小时）缓存，但本服务的收藏添加、移动、移除会立即失效对应作品的详情缓存；在上游网站改动收藏仍需等缓存过期或手动清空缓存。`collection` 使用 Readium collection 对象；其 `links` 是 OPDS 2.0 为 collection 元数据允许的链接扩展，指向 PandaOPDS 对应 favcat feed，不附加合成 identifier。
 
 ### 3.2 EH 扩展层（`x:*`）
 
@@ -89,6 +89,8 @@ Facet 栏目的 `type` 和 `query` 必须与顶层出版物栏目一致。每个
 | `x:sizeBytes` | int | 文件大小，**字节整数**（详情页 `#filesize`，1024 进制解析）；客户端自行格式化显示 | ≠0 时 |
 | `x:note` | string（HTML） | 提示存在较新版本，并附指向最新版本图库详情的链接；作品简介暂不输出 | 仅详情文档；解析到较新版本信息时 |
 | `x:reviews` | array | 评论区（仅详情文档）：`id`（评论 ID）/`username`/`userId`（可选）/`time`（上游原始显示文本，如 `2026-08-12 13:11`）/`lastEditTime`（可选，同格式）/`content`（**原始 HTML**）；`COMMENTS_ENABLED=0` 关闭 | 有评论时 |
+| `x:favorite` | bool | 收藏状态。`true` 表示上游详情页确认已收藏，`false` 表示详情页明确显示 `Add to Favorites`。**字段缺失表示未知**（详情来自本地归档快照、纯本地文档，或上游不可用时的回退），不要读成 `false` | 详情文档、Divina manifest、OPDS publication 文档；列表项仅在收藏页能证明收藏夹时输出 |
+| `x:favcat` | int | 已收藏时的收藏夹编号 0–9（详情页 `#gdf` 分区名与 `fav.png` sprite 位置共同确认） | 仅当 `x:favorite` 为 `true` 且分区可证时 |
 
 > **`x:note` 与 `x:reviews[].content` 的重写**（客户端无需感知，直接渲染即可）：① 图库链接 `(e-hentai|exhentai).org/(g|mpv)/{gid}/{token}/` → `/opds/v2.0/gallery/{gid}/{token}`（app 内跳转）；② eh/ex 封面/预览图（host ∈ `IMAGE_PROXY_HOSTS`，默认 `ehgt.org,s.exhentai.org`）在 `src`/`url()` 内 → 同源代理 `/image/fetch?url=<编码>`，**规避 WebView 跨域 CORS**（否则 `<img>` 原生跨域拉图被拦）。URL 不透明、不解析 gid/token。
 
