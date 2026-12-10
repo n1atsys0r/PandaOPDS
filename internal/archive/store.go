@@ -928,6 +928,13 @@ func (s *Store) writeIndexSnapshotLocked() error {
 }
 
 func (s *Store) writeDirtyMarker() error {
+	// SQLite is the source of truth in this mode: index.snapshot/.dirty belong to
+	// the retired JSON store and are never read while s.db is set. Writing them
+	// would make publishing depend on ARCHIVE_STATE_DIR existing, which the
+	// legacy sidecar directory no longer guarantees.
+	if s.db != nil {
+		return nil
+	}
 	return writeDirtyMarkerAt(s.Root)
 }
 

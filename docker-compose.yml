@@ -36,7 +36,7 @@ services:
       #     relative-path defaults in .env.example don't apply in-container) ---
       CACHE_DIR: /data/cache
       ARCHIVE_DIR: /data/archives
-      ARCHIVE_STATE_DIR: /config/archive
+      ARCHIVE_STATE_DIR: /config/archive   # 旧 sidecar 导入源；目录可不存在，服务不写入
       DATABASE_PATH: /config/pandaopds.db
       # --- throttling (ban-avoidance) ---
       # Recommended values are conservative: safe for multi-client / server

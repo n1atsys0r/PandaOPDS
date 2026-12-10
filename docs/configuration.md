@@ -52,7 +52,7 @@ Compose 用命名卷保存图片缓存和归档，并将宿主机的 `./config` 
 | `HOME_CONFIG` | `./config/home.toml` | v2.0 编排布局文件（支持多页面）。 |
 | `FACETS` | 内置 10 分类 | 分类筛选配置，`名称:掩码` 逗号分隔。 |
 | `ARCHIVE_DIR` | `./archives` | 长期归档存储目录。 |
-| `ARCHIVE_STATE_DIR` | `./config/archive`（容器内 `/config/archive`） | 仅用于首次导入旧归档 JSON/Bolt sidecar；升级后作为只读备份保留。 |
+| `ARCHIVE_STATE_DIR` | `./config/archive`（容器内 `/config/archive`） | 旧归档 JSON/Bolt sidecar 的只读导入源。服务不创建、不写入该目录，归档发布与运行不依赖它；仅在 `DATABASE_PATH` 为空时用其父目录推导数据库位置。 |
 | `DATABASE_PATH` | `./config/pandaopds.db`（容器内 `/config/pandaopds.db`） | SQLite 统一业务数据库。旧 `ARCHIVE_STATE_DIR` 仅作为迁移输入。 |
 | `ARCHIVE_QUALITY` | `original` | 默认归档画质选择。 |
 | `ARCHIVE_DOWNLOAD_CONCURRENCY` | `5` | 归档下载和转换并发上限。 |

@@ -432,3 +432,48 @@ func TestSQLiteWritePublicationMetadataWithoutShelf(t *testing.T) {
 		t.Fatal("JSON sidecar store accepted publication metadata")
 	}
 }
+
+// A fresh deployment has no legacy sidecar directory: publishing must not
+// depend on ARCHIVE_STATE_DIR existing, and must not create it either.
+func TestSQLitePublishDoesNotRequireArchiveStateDir(t *testing.T) {
+	base := t.TempDir()
+	data := filepath.Join(base, "archives")
+	state := filepath.Join(base, "config", "archive") // deliberately never created
+	db, err := storage.Open(filepath.Join(base, "config", "panda.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s, err := NewStoreWithSQLite(data, state, db.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	if _, err := s.Catalog(4321, "deadbeef00", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	payload, publish, err := s.ArchivePublishPath(4321, "deadbeef00")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSQLiteZIP(t, publish, "page-one")
+	if err := s.PublishArchive(4321, "deadbeef00", publish); err != nil {
+		t.Fatalf("publish without ARCHIVE_STATE_DIR: %v", err)
+	}
+	if _, err := os.Stat(payload); err != nil {
+		t.Fatalf("published payload missing: %v", err)
+	}
+	if _, err := os.Lstat(state); !os.IsNotExist(err) {
+		t.Fatalf("publish touched the legacy state directory: %v", err)
+	}
+	if _, err := s.Upsert(4321, "deadbeef00", map[string]any{"status": "ready"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Get(4321, "deadbeef00"); got == nil || got["status"] != "ready" {
+		t.Fatalf("shelf not ready after publish: %v", got)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("close without ARCHIVE_STATE_DIR: %v", err)
+	}
+}

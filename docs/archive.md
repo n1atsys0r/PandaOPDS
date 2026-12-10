@@ -1,6 +1,6 @@
 # 归档
 
-归档管理 API 与状态以 [`api/openapi.json`](../api/openapi.json) 为准。归档 ZIP 保存在 `ARCHIVE_DIR`，SQLite 数据库默认位于 `DATABASE_PATH`（容器中 `/config/pandaopds.db`）。数据库保存归档关联、元数据、进度和上游封面；ZIP 文件本身不会被搬入数据库。旧 `ARCHIVE_STATE_DIR` 中的 JSON 与 Bolt 文件仅用于首次幂等导入，导入后保留为备份，不再双写。
+归档管理 API 与状态以 [`api/openapi.json`](../api/openapi.json) 为准。归档 ZIP 保存在 `ARCHIVE_DIR`，SQLite 数据库默认位于 `DATABASE_PATH`（容器中 `/config/pandaopds.db`）。数据库保存归档关联、元数据、进度和上游封面；ZIP 文件本身不会被搬入数据库。旧 `ARCHIVE_STATE_DIR` 中的 JSON 与 Bolt 文件仅用于首次幂等导入，导入后保留为备份，不再双写。服务不创建也不写入该目录，归档发布与运行不依赖它存在；目录删除后只失去重新导入旧 sidecar 的能力。
 
 ## 购买与下载
 
